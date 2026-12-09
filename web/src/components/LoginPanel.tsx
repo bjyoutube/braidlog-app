@@ -11,7 +11,7 @@
  * the deployment's `BOOTSTRAP_TOKEN` and sign that person in on the spot.
  */
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { createTranslator } from "../i18n";
 
 /**
@@ -197,6 +197,9 @@ export function LoginPanel({
   const fieldClass =
     "h-11 w-full rounded-lg border px-3 text-sm outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]";
   const fieldStyle = { borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--fg)" };
+  // Korean prose breaks at spaces, not inside a word; a long token still wraps where it must.
+  const proseStyle: CSSProperties = { color: "var(--muted)", wordBreak: "keep-all", overflowWrap: "anywhere" };
+  const proseErrorStyle: CSSProperties = { color: "var(--error-text)", wordBreak: "keep-all", overflowWrap: "anywhere" };
 
   return (
     <div
@@ -308,7 +311,7 @@ export function LoginPanel({
             className="stitch-card mt-1 w-full p-4"
             style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
           >
-            <p className="mb-3 text-[12px] leading-relaxed" style={{ color: "var(--muted)" }}>
+            <p className="mb-3 text-[12px] leading-relaxed" style={proseStyle}>
               {t("setup.hint")}
             </p>
 
@@ -346,7 +349,7 @@ export function LoginPanel({
               className={fieldClass}
               style={fieldStyle}
             />
-            <p id="setup-username-hint" className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--muted)" }}>
+            <p id="setup-username-hint" className="mt-1 text-[11px] leading-relaxed" style={proseStyle}>
               {t("setup.usernameHint")}
             </p>
 
@@ -364,12 +367,12 @@ export function LoginPanel({
               className={fieldClass}
               style={fieldStyle}
             />
-            <p id="setup-password-hint" className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--muted)" }}>
+            <p id="setup-password-hint" className="mt-1 text-[11px] leading-relaxed" style={proseStyle}>
               {t("setup.passwordHint")}
             </p>
 
             {setupError && (
-              <p role="alert" className="mt-3 text-[12px] leading-relaxed" style={{ color: "var(--error-text)" }}>
+              <p role="alert" className="mt-3 text-[12px] leading-relaxed" style={proseErrorStyle}>
                 {setupError}
               </p>
             )}
