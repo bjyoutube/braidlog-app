@@ -18,7 +18,12 @@
 export const PBKDF2_ITERATIONS = 100_000;
 /** Refuse to verify anything above what the runtime can actually compute. */
 export const PBKDF2_MAX_ITERATIONS = 100_000;
-export const PASSWORD_MIN_LENGTH = 8;
+/**
+ * One character is enough: this is a single-person workspace behind its own deployment, and a
+ * length floor only ever locked the owner out of their own door. Only an empty password is
+ * refused; the PBKDF2 cost and the login throttle are what defend the account.
+ */
+export const PASSWORD_MIN_LENGTH = 1;
 export const PASSWORD_MAX_LENGTH = 200;
 /** Human session tokens carry their own prefix so `authenticate` can route them cheaply. */
 export const HUMAN_TOKEN_PREFIX = "bl_h_";
@@ -115,7 +120,12 @@ export const DUMMY_PASSWORD_RECORD: PasswordRecord = {
   password_hash: "0".repeat(64),
 };
 
-export const USERNAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}._@+-]{1,63}$/u;
+/**
+ * A username is whatever the owner can type easily: any letter (Korean included) or digit, 1 to
+ * 64 characters, with `_ . @ + -` allowed too. No spaces — the field is trimmed and lowercased
+ * before this runs.
+ */
+export const USERNAME_RE = /^[\p{L}\p{N}._@+-]{1,64}$/u;
 
 /** Trim + lowercase so a phone keyboard's stray space or capital does not lock someone out. */
 export function normalizeUsername(raw: string): string {

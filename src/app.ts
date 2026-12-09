@@ -214,9 +214,12 @@ const DEMO_PUBLIC_READ_PATHS: RegExp[] = [
  * characters (16 random bytes); only its SHA-256 hash is stored, and the plaintext is
  * returned exactly once. `agent_id` is human-chosen, so it is limited to a safe pattern
  * (letters/digits including Hangul, plus . _ @ : + - and spaces, max 64 chars).
+ *
+ * The leading character may be any of those too, so a human username that starts with `_ . @ + -`
+ * (allowed by `USERNAME_RE`) is also a valid default agent id when an account is created.
  */
 const TOKEN_PREFIX = "bl_";
-const AGENT_ID_RE = /^[\p{L}\p{N}][\p{L}\p{N}._@:+ -]{0,63}$/u;
+const AGENT_ID_RE = /^[\p{L}\p{N}._@:+-][\p{L}\p{N}._@:+ -]{0,63}$/u;
 const TOKEN_ROLES = new Set(["read", "write", "admin"]);
 const MAX_COMMENT_BYTES = 393_216;
 /** One note may carry at most 40 tags — the same ceiling on ingest, import and edits (Manus #1). */

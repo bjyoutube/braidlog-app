@@ -4959,10 +4959,11 @@ describe("Human sign-in (username + password)", () => {
     expect(wrongCurrent.status).toBe(401);
     expect(await wrongCurrent.text()).toBe("ERR|invalid_credentials");
 
+    // Only an empty password is refused now — "short" is a perfectly valid password.
     const tooShort = await app.request("/api/v1/auth/change-password", {
       method: "POST",
       headers: A,
-      body: JSON.stringify({ current_password: "temporary-pass-1", new_password: "short" }),
+      body: JSON.stringify({ current_password: "temporary-pass-1", new_password: "" }),
     });
     expect(tooShort.status).toBe(400);
     expect(await tooShort.text()).toBe("ERR|password_too_short");
@@ -5021,6 +5022,44 @@ describe("Human sign-in (username + password)", () => {
     expect(out.status).toBe(200);
     expect(await asJson(out)).toMatchObject({ ok: true, revoked: 1 });
     expect((await app.request("/api/v1/auth/me", { headers: H })).status).toBe(401);
+  });
+
+  it("H4. a one-character Korean username and a one-character password sign in", async () => {
+    const { app } = setupHumanApp();
+    const created = await app.request("/api/v1/auth/users", {
+      method: "POST",
+      headers: H_ADM,
+      body: JSON.stringify({ username: "박", password: "1" }),
+    });
+    expect(created.status).toBe(201);
+    expect(await asJson(created)).toMatchObject({ ok: true, username: "박", agent_id: "박", created: true });
+
+    const login = await app.request("/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "박", password: "1" }),
+    });
+    expect(login.status).toBe(200);
+    const session = await asJson(login);
+    expect(session.ok).toBe(true);
+    const me = await app.request("/api/v1/auth/me", { headers: { Authorization: `Bearer ${session.token}` } });
+    expect(me.status).toBe(200);
+
+    // The two floors that remain: a password is not empty, and a username has no space.
+    const emptyPw = await app.request("/api/v1/auth/users", {
+      method: "POST",
+      headers: H_ADM,
+      body: JSON.stringify({ username: "anon", password: "" }),
+    });
+    expect(emptyPw.status).toBe(400);
+    expect(await emptyPw.text()).toBe("ERR|password_too_short");
+    const spaced = await app.request("/api/v1/auth/users", {
+      method: "POST",
+      headers: H_ADM,
+      body: JSON.stringify({ username: "a b", password: "1" }),
+    });
+    expect(spaced.status).toBe(400);
+    expect(await spaced.text()).toBe("ERR|invalid_username");
   });
 });
 

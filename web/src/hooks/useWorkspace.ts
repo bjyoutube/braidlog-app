@@ -1007,7 +1007,7 @@ export function useWorkspace() {
 
   const changePassword = async () => {
     if (pwBusy) return;
-    if (pwNext.length < 8) {
+    if (!pwNext) {
       setPwMsg({ kind: "err", text: t("pw.tooShort") });
       return;
     }

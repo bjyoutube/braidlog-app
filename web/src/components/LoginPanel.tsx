@@ -17,9 +17,10 @@ import { createTranslator } from "../i18n";
 /**
  * Mirrors `USERNAME_RE` and `PASSWORD_MIN_LENGTH` / `PASSWORD_MAX_LENGTH` in
  * `src/lib/human-auth.ts`. The server stays the authority; these only spare a round trip.
+ * Both rules are deliberately loose: one character is a full username and a full password.
  */
-const USERNAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}._@+-]{1,63}$/u;
-const PASSWORD_MIN_LENGTH = 8;
+const USERNAME_RE = /^[\p{L}\p{N}._@+-]{1,64}$/u;
+const PASSWORD_MIN_LENGTH = 1;
 const PASSWORD_MAX_LENGTH = 200;
 
 /** The API answers errors as `ERR|code`; the code is what tells two 400s apart. */
