@@ -1,0 +1,33 @@
+{
+  "name": "braidlog-web",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Braidlog web client — where human and AI memories braid together",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && vite build --config vite.viewer.config.ts",
+    "preview": "vite preview",
+    "build:viewer": "vite build --config vite.viewer.config.ts"
+  },
+  "dependencies": {
+    "@file-viewer/preset-office": "^3.3.7",
+    "@file-viewer/react": "^3.3.7",
+    "@file-viewer/renderer-hangul": "^3.3.7",
+    "dompurify": "^3.5.1",
+    "lucide-react": "^0.511.0",
+    "mermaid": "^11.17.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@file-viewer/vite-plugin": "^3.3.7",
+    "@tailwindcss/vite": "^4.1.8",
+    "@types/react": "^18.3.23",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.5.2",
+    "tailwindcss": "^4.1.8",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

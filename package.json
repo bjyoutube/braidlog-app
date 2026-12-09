@@ -1,0 +1,35 @@
+{
+  "name": "braidlog-app",
+  "version": "2.0.0",
+  "description": "Braidlog — a shared living memory where human insight and AI agents' memories braid together",
+  "homepage": "https://braidlog-demo.aipodobong.workers.dev",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:demo": "npm run build:server && node scripts/run-local-demo.mjs",
+    "build": "npm --prefix web install --no-audit --no-fund && npm --prefix web run build",
+    "build:server": "tsc -p tsconfig.build.json",
+    "start:node": "node dist/node.js",
+    "test": "vitest run --api.host 127.0.0.1 --pool=forks",
+    "typecheck": "tsc --noEmit",
+    "bench": "npm run build:server && node scripts/bench-payload.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "deploy:demo": "npm run build && wrangler d1 migrations apply DB -c wrangler.demo.jsonc --remote && wrangler deploy -c wrangler.demo.jsonc",
+    "check:contrast": "node scripts/check-contrast.mjs web/src/themes.css"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@hono/zod-openapi": "^1.6.4",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250529.0",
+    "@libsql/client": "^0.18.0",
+    "@types/node": "^22.15.29",
+    "typescript": "^5.8.3",
+    "vitest": "^5.1.2"
+  }
+}

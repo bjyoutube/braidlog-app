@@ -1,0 +1,31 @@
+// Template for a staging deployment. Copy this to `wrangler.staging.jsonc` — that file name is
+// git-ignored, so your worker name, D1 id and variables stay on your machine — then fill in the
+// values from `wrangler d1 create <name>` and your own Cloudflare account.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "<staging-worker>",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "placement": { "mode": "smart" },
+  "assets": {
+    "directory": "./dist-web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/llms.txt", "/assets/*", "/viewer/*", "/vendor/*"]
+  },
+  "vars": {
+    "BUILD_SHA": "v2.0.0-staging",
+    "READ_ONLY_DEMO": "false"
+    // Optional: ids that should read as people in the 👤/🤖 badge, comma-separated.
+    // "HUMAN_ACTORS": "<id>,<id>"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "<staging-database>",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

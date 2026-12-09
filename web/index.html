@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="description" content="Braidlog braids human insight and AI agents' memories into one living log." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Braidlog — Shared Living Memory for Humans &amp; AI Agents</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"></noscript>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Paint in the reader's theme before the first frame.
+      //
+      // The app sets `data-theme` from React, which runs after the bundle loads: a reader on a
+      // dark theme saw a white sheet flash first. The key is the one `useWorkspace` writes
+      // (`sn2.theme`); the default matches its fallback. Kept inline and tiny so it cannot block
+      // paint for more than the parse itself.
+      (function () {
+        try {
+          var theme = localStorage.getItem("sn2.theme") || "midnight-indigo";
+          document.documentElement.setAttribute("data-theme", theme);
+          // Match the browser's own chrome (scrollbars, form controls, safe-area bars).
+          document.documentElement.style.colorScheme =
+            theme === "default" || theme === "warm-sepia" || theme === "nordic-snow" ? "light" : "dark";
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "midnight-indigo");
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

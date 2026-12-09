@@ -1,0 +1,35 @@
+// Root Wrangler config for the "Deploy to Cloudflare" button and `npm run deploy`.
+//
+// - Cloudflare reads this file, provisions the D1 database declared below and
+//   replaces the all-zero placeholder `database_id` with the real one in your copy.
+// - `npm run deploy` applies `migrations/` to that database before deploying.
+// - `BOOTSTRAP_TOKEN` is asked for during setup (see `.dev.vars.example`); it is the
+//   admin token the web UI asks for under `HUMAN ⌄ → Agent token`.
+//
+// The live read-only demo is deployed separately from `wrangler.demo.jsonc`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "braidlog-app",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "placement": { "mode": "smart" },
+  "assets": {
+    "directory": "./dist-web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/llms.txt", "/assets/*", "/viewer/*", "/vendor/*"]
+  },
+  "vars": {
+    "BUILD_SHA": "v2.0.0"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "braidlog",
+      "database_id": "3ad2fa11-11ad-48af-a14b-3b0f0d0c72c1",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ai": { "binding": "AI" }
+}

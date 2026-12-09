@@ -1,0 +1,30 @@
+name = "braidlog"
+main = "src/worker.ts"
+compatibility_date = "2025-05-01"
+compatibility_flags = ["nodejs_compat"]
+
+[placement]
+mode = "smart"
+
+[vars]
+BUILD_SHA = "v2.0.0"
+READ_ONLY_DEMO = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "braidlog"
+database_id = "YOUR_D1_DATABASE_ID"
+
+[[vectorize]]
+binding = "VECTORIZE"
+index_name = "braidlog-memos"
+
+# Optional: enable note attachments (POST /api/v1/files).
+# Create the bucket first: wrangler r2 bucket create braidlog-files
+# Without this binding the API answers 501 ERR|blob_not_configured.
+# [[r2_buckets]]
+# binding = "BUCKET"
+# bucket_name = "braidlog-files"
+
+[ai]
+binding = "AI"

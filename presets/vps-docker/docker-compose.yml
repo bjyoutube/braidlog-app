@@ -1,0 +1,19 @@
+services:
+  braidlog:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+      - braidlog_data:/data
+    environment:
+      PORT: "8787"
+      SQLITE_PATH: "/data/braidlog.db"
+      DATA_DIR: "/data"          # attachments land in /data/uploads (Tier 2 $0)
+      BOOTSTRAP_TOKEN: "${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN}"
+    ports:
+      - "127.0.0.1:8787:8787"
+    command: sh -c "npm install --omit=dev && npm run build:server && npm run start:node"
+    restart: unless-stopped
+
+volumes:
+  braidlog_data:

@@ -1,0 +1,20 @@
+node_modules/
+web/node_modules/
+dist/
+dist-web/
+.wrangler/
+.dev.vars
+.braidlog-demo/
+*.db
+*.db-wal
+*.db-shm
+
+# Live-data backups and staging credentials from the v1 migration. These carry the user's
+# personal notes and a bootstrap token and must never be committed.
+.migration/
+
+# Verification screenshots (contain real note text) stay out of the repo.
+docs/assets/v2-*.png
+
+# A staging deployment's own worker/D1 names and variables. Commit the example instead.
+wrangler.staging.jsonc
