@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "bench": "npm run build:server && node scripts/bench-payload.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "deploy": "npx --yes wrangler d1 migrations apply DB --remote && npx --yes wrangler deploy",
     "deploy:demo": "npm run build && wrangler d1 migrations apply DB -c wrangler.demo.jsonc --remote && wrangler deploy -c wrangler.demo.jsonc",
     "check:contrast": "node scripts/check-contrast.mjs web/src/themes.css"
   },
