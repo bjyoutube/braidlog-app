@@ -21,6 +21,7 @@ import {
   ZIP_LIMITS,
 } from "../src/lib/note-utils.js";
 import { isSafeUrl } from "../web/src/lib/safe-url.js";
+import { resolveBootstrapToken } from "../src/lib/bootstrap-token.js";
 import { parseInlineLink, splitTableRow } from "../web/src/lib/markdown-inline.js";
 import { createTranslator } from "../web/src/i18n.js";
 import { insertText, localStamp, prefixLines, toggleHeading, wrapSelection } from "../web/src/lib/editor.js";
@@ -308,6 +309,79 @@ describe("Braidlog Contract Suite (48 checks)", () => {
       }),
     });
     expect(JSON.parse((await asJson(call)).result.content[0].text).ok).toBe(true);
+  });
+
+  it("10a. MCP tools/list declares all four behaviour hints, as booleans, on every tool", async () => {
+    const { app } = setupTestApp();
+    const list = (await asJson(
+      await app.request("/api/v1/mcp", {
+        method: "POST",
+        headers: H_WRITE,
+        body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+      }),
+    )) as { result: { tools: Array<{ name: string; annotationsRaw?: unknown; annotations?: Record<string, unknown> }> } };
+
+    // The exact contract each tool advertises, so a client's policy ("may I run this without
+    // asking?") is decided from the hints and not from the tool's name.
+    const expected: Record<string, Record<string, boolean>> = {
+      query_notes: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      read_note: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // A write, but a repeatable one: the content hash dedups onto the existing note.
+      ingest_note: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    };
+    expect(list.result.tools.map((t) => t.name).sort()).toEqual(Object.keys(expected).sort());
+    for (const tool of list.result.tools) {
+      expect(tool.annotations, tool.name).toBeTypeOf("object");
+      // All four keys present and real booleans — a string "true" would be a different answer.
+      for (const key of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]) {
+        expect(typeof tool.annotations![key], `${tool.name}.${key}`).toBe("boolean");
+      }
+      expect(tool.annotations, tool.name).toEqual(expected[tool.name]);
+    }
+  });
+
+  it("10b. MCP ingest_note is idempotent: the same content answers with the same note", async () => {
+    const { app } = setupTestApp();
+    const send = async (id: number) =>
+      (await asJson(
+        await app.request("/api/v1/mcp", {
+          method: "POST",
+          headers: H_WRITE,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            method: "tools/call",
+            params: { name: "ingest_note", arguments: { content: "# Repeatable\n\nsame bytes" } },
+          }),
+        }),
+      )) as { result: { content: Array<{ text: string }> } };
+
+    const first = JSON.parse((await send(1)).result.content[0].text) as { id: string; dedup: number };
+    const second = JSON.parse((await send(2)).result.content[0].text) as { id: string; dedup: number };
+    expect(first.dedup).toBe(0);
+    expect(second.dedup).toBe(1);
+    expect(second.id).toBe(first.id);
+    // One note in the workspace, because the second call changed nothing — the idempotentHint.
+    const rows = (await asJson(await app.request("/api/v1/query?q=Repeatable", { headers: H_READ }))) as { items?: unknown[]; results?: unknown[] };
+    expect((rows.items ?? rows.results ?? []).length).toBe(1);
+  });
+
+  it("10c. a generated bootstrap token is never written to the log", () => {
+    const logged: string[] = [];
+    const token = resolveBootstrapToken({ readOnlyDemo: false, warn: (m) => logged.push(m) });
+    expect(token).toMatch(/^sn2_[0-9a-f]{36}$/);
+    expect(logged.length).toBe(1);
+    expect(logged[0]).toContain("BOOTSTRAP_TOKEN not set");
+    // Neither the whole secret nor a usable piece of it reaches the message.
+    expect(logged[0]).not.toContain(token!);
+    expect(logged[0]).not.toContain(token!.slice(4));
+    expect(logged[0]).not.toContain(token!.slice(-6));
+
+    const quiet: string[] = [];
+    expect(resolveBootstrapToken({ token: "  given-token  ", readOnlyDemo: false, warn: (m) => quiet.push(m) })).toBe("given-token");
+    // A read-only demo has no write token at all, and says nothing.
+    expect(resolveBootstrapToken({ readOnlyDemo: true, warn: (m) => quiet.push(m) })).toBeUndefined();
+    expect(quiet).toEqual([]);
   });
 
   it("11. Bulk import & Obsidian ZIP export", async () => {
@@ -6023,5 +6097,93 @@ describe("a tag count is the list its own press opens", () => {
       const list = (await asJson(await app.request(`/api/v1/query?${qs}`, { headers: H_READ }))) as { total: number };
       expect({ folder: item.folder, count: item.count }).toEqual({ folder: item.folder, count: list.total });
     }
+  });
+
+  it("168. pinned=true is the pin list itself: its total is the pin count, and page 2 reaches every pin", async () => {
+    const { app } = setupTestApp();
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push((await ingestInto(app, `# 고정 후보 ${i}\n\n본문 ${i}`)).id);
+    // Two pins among five live notes: the page-1 client filter used to print "2 / 5" (the
+    // workspace total) and could miss a pin that sat past the loaded page.
+    for (const id of [ids[0], ids[4]]) {
+      expect((await app.request(`/api/v1/pages/${id}/pin`, { method: "POST", headers: H_WRITE })).status).toBe(200);
+    }
+    const page = async (qs: string) =>
+      (await asJson(await app.request(`/api/v1/query?${qs}`, { headers: H_READ }))) as {
+        total: number;
+        items: Array<{ id: string; pinned: number }>;
+        has_more: boolean;
+        next_cursor: string | null;
+      };
+
+    const first = await page("pinned=true&limit=1");
+    expect(first.total).toBe(2);
+    expect(first.items).toHaveLength(1);
+    expect(Number(first.items[0].pinned)).toBe(1);
+    expect(first.has_more).toBe(true);
+    expect(first.next_cursor).toBeTruthy();
+    const second = await page(`pinned=true&limit=1&cursor=${encodeURIComponent(first.next_cursor ?? "")}`);
+    expect(second.total).toBe(2);
+    expect(second.has_more).toBe(false);
+    expect([first.items[0].id, second.items[0].id].sort()).toEqual([ids[0], ids[4]].sort());
+
+    // `pinned=1` is the same scope, and the unpinned three are not in it.
+    const alias = await page("pinned=1&limit=10");
+    expect(alias.total).toBe(2);
+    expect(alias.items.map((row) => row.id).sort()).toEqual([ids[0], ids[4]].sort());
+    const workspace = await page("limit=10");
+    expect(workspace.total).toBe(5);
+  });
+
+  it("169. the deterministic insight ends on a sentence boundary instead of cutting at 240 chars", async () => {
+    const storage = new NodeSqliteAdapter(":memory:", initSql);
+    // No `ai`: this is the path a workspace without XAI_API_KEY / Workers AI takes.
+    const app = createSupernoteApp({
+      storage,
+      bootstrapTokens: {
+        "tok-write": { agentId: "rina-main", role: "write" as const },
+        "tok-read": { agentId: "muse", role: "read" as const },
+      },
+    });
+    const ask = async (content: string) =>
+      (await (
+        await app.request("/api/v1/app/insights", {
+          method: "POST",
+          headers: H_WRITE,
+          body: JSON.stringify({ content }),
+        })
+      ).json()) as { model: string; summary: string };
+
+    const sentences = Array.from(
+      { length: 10 },
+      (_, i) => `문장 ${i + 1}: 이 요약은 문장 경계에서 정리되어야 하며 단어 중간에서 끊기지 않아야 합니다.`,
+    );
+    const content = `# 요약 경계\n\n## 심각도 요약\n\n${sentences.join(" ")}\n\n## 확인된 결함\n\n- 첫 번째 결함`;
+    const out = await ask(content);
+    expect(out.model).toBe("deterministic-l0");
+    expect(out.summary).toContain("### Summary");
+    expect(out.summary).toContain("### Outline");
+    expect(out.summary).toContain("- 심각도 요약");
+    expect(out.summary).toContain("local rule-based summary");
+
+    const bodyLine =
+      out.summary.split("\n").find((line) => line && !line.startsWith("#") && !line.startsWith("*(")) ?? "";
+    // The old fallback was exactly 240 characters and stopped mid-sentence; this one runs to a
+    // full sentence and still stays inside the budget.
+    expect(bodyLine.length).toBeGreaterThan(240);
+    expect(bodyLine.length).toBeLessThanOrEqual(560);
+    expect(/[.!?。！？…]$/.test(bodyLine)).toBe(true);
+    // The raw 240-character slice (the old output) is not what came back.
+    expect(out.summary).not.toContain(content.trim().slice(0, 240));
+
+    // One sentence longer than the budget: fall back to the last word boundary, never the middle
+    // of a word, and mark the cut.
+    const longSentence = Array.from({ length: 120 }, (_, i) => `단어${i + 1}`).join(" ");
+    const longOut = await ask(`# 긴 문장\n\n${longSentence}`);
+    const longLine =
+      longOut.summary.split("\n").find((line) => line && !line.startsWith("#") && !line.startsWith("*(")) ?? "";
+    expect(longLine.endsWith("…")).toBe(true);
+    const lastWord = longLine.slice(0, -1).split(" ").at(-1) ?? "";
+    expect(longSentence).toContain(`${lastWord} `);
   });
 });

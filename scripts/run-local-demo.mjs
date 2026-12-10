@@ -192,7 +192,7 @@ if (!healthy) {
 const base = `http://localhost:${port}`;
 console.log("");
 console.log(`  Braidlog demo is running → ${base}`);
-console.log(`  Mode: ${writable ? "writable (BOOTSTRAP_TOKEN=" + env.BOOTSTRAP_TOKEN + ")" : "read-only (anonymous reads allowed)"}`);
+console.log(`  Mode: ${writable ? "writable (BOOTSTRAP_TOKEN set; not printed)" : "read-only (anonymous reads allowed)"}`);
 console.log(`  DB:   ${dbPath}`);
 console.log("");
 console.log(`  Notes list:  ${base}/api/v1/query?limit=3`);

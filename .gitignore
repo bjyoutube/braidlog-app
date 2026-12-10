@@ -18,3 +18,6 @@ docs/assets/v2-*.png
 
 # A staging deployment's own worker/D1 names and variables. Commit the example instead.
 wrangler.staging.jsonc
+
+# The 3D graph stage is a build output (web/vite.graph3d.config.ts → web/public/graph3d/).
+web/public/graph3d/

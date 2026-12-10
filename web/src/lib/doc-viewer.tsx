@@ -128,13 +128,23 @@ export function DocViewerDialog({
   // The bundle itself could not load (offline, blocked): still offer the file.
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="sn2-doc-fallback-title" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
-      <div className="stitch-card flex max-w-sm flex-col items-center gap-3 p-5 text-center">
-        <p id="sn2-doc-fallback-title" className="text-sm">{labels.failed}</p>
-        <div className="flex gap-2">
-          <a href={url} download className="stitch-btn h-8 px-3 text-xs" style={{ backgroundColor: "var(--surface-2)" }}>
+      <div className="stitch-card flex max-w-sm flex-col items-center gap-3 rounded-xl p-5 text-center">
+        <p id="sn2-doc-fallback-title" className="text-sm font-medium" style={{ color: "var(--text)" }}>{labels.failed}</p>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <a
+            href={url}
+            download
+            className="stitch-btn h-11 border px-4 text-xs"
+            style={{ backgroundColor: "var(--surface-2)", borderColor: "var(--border)", color: "var(--text)" }}
+          >
             {labels.download}
           </a>
-          <button type="button" onClick={onClose} className="stitch-btn h-8 px-3 text-xs" style={{ backgroundColor: "var(--surface-2)" }}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="stitch-btn h-11 border px-4 text-xs"
+            style={{ backgroundColor: "var(--surface-2)", borderColor: "var(--border)", color: "var(--text)" }}
+          >
             {labels.close}
           </button>
         </div>

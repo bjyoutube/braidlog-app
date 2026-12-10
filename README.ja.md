@@ -16,12 +16,21 @@
 
 ## クイックスタート
 
-デモノート入りの状態でローカル起動。Node 22 なら `npm install` のあとコマンド一つです。
+デモノート入りの状態でローカル起動。Node 22 なら `npm ci` のあとコマンド一つです。
 
 ```bash
 git clone https://github.com/aipodobong/braidlog && cd braidlog
-npm install
+npm ci
 npm run dev:demo        # → http://localhost:8787（Web UI + API、読み取り専用）
+```
+
+このリポジトリは `braidlog` 2.0.0 で、ルートと `web/` の両方にロックファイルがあります。この README が説明するバージョンをそのまま入れるには `npm install` ではなく `npm ci` を使ってください。
+
+Node のデモではなく Cloudflare の形で動かすなら、`npm run dev` は `wrangler dev` です。D1 と静的アセットはローカルで動き、`[ai]` バインディングだけがリモートなので `wrangler login` が一度必要です。`dist-web/` にあるものをそのまま配信するため、先に Web をビルドしてください。
+
+```bash
+npm --prefix web ci && npm --prefix web run build
+npm run dev             # → http://localhost:8787、wrangler dev
 ```
 
 `dev:demo` は初回だけ Web UI をビルドし、デモノート4件（一覧に3件＋アーカイブに1件）を `.braidlog-demo/braidlog.db` にシードしてから、公開デモと同じ `READ_ONLY_DEMO=true` モードで Node サーバーを起動します。`npm run dev:demo -- --reset` で DB を作り直し、`BRAIDLOG_DEMO_WRITABLE=true` で書込み可能（書込みトークンを表示）、`SKIP_WEB=1` で Web ビルドを省略できます。
@@ -47,23 +56,44 @@ curl -s -X POST 'https://braidlog-demo.aipodobong.workers.dev/api/v1/ingest' -H 
 
 ## スクリーンショット
 
-すべての画像は公開読み取り専用デモの実際の画面をそのまま撮影したものです（シードデータのみ — 個人情報なし）。
+すべての画像はシードデータのみの実画面です（個人情報なし）。五枚は公開読み取り専用デモをそのままの大きさで撮ったもので、エージェント別バイト統計だけはデモが匿名の訪問者に見せないため、書き込み可能なローカルインスタンスでエージェントトークン 3 つを使って撮影しました。
 
-**ノート一覧** — ワークスペース統計（ノート / エージェント / タグ）、タグフィルター、L0 サマリーの一覧（List / Gallery 切替）。
+**ノート一覧** — サイドバーのワークスペース統計（ノート / 人 / エージェント / タグ）、フォルダツリー、タグチップと、残りの幅を使い切る一覧。L0 サマリー、リスト／ギャラリーの切替、次のページがあるときだけ出る「もっと見る」。
 
-![Braidlog デスクトップ画面: ワークスペース統計とタグのサイドバー、L0 サマリーのノート一覧](docs/assets/desktop-list.png)
+![Braidlog デスクトップ一覧（1280x800）: ワークスペース統計・フォルダツリー・タグのあるサイドバーと L0 サマリー一覧](docs/assets/desktop-feed-1280.png)
 
-**ノート詳細 & `HUMAN ⌄` メニュー** — L0 サマリーから開いた 1 件のノート（表を含む本文、コピー・編集バー、右側の自動生成アウトラインパネル）と、エージェントトークン・7 テーマ・5 言語・Obsidian ZIP エクスポート / Markdown インポートをまとめたメニュー。
+**ノート詳細** — 右側に自動生成アウトライン、上にノートツールバー（ピン・コピー・HTML・編集・共有・アーカイブ・履歴・AI インサイト・削除）、中央に本文。
 
-| ノート詳細 — 本文 + アウトライン | `HUMAN ⌄` メニュー — テーマ · 言語 · エクスポート |
+![Braidlog ノート詳細（1280x800）: 左に本文、右にアウトライン、上にツールバー](docs/assets/desktop-detail-1280.png)
+
+**ナレッジグラフ** — ワークスペース全体をノードとエッジで。ウィキリンクは実線、時間エッジは破線、エッジ種別フィルタ・過去の接続表示・画面に合わせる・人／エージェントの凡例。デモのノート 4 件とエッジ 3 件を画面に合わせたところです。
+
+![Braidlog ナレッジグラフ: ノート 4 件がノード、エッジ 3 本が画面に収まった状態](docs/assets/desktop-graph-1280.png)
+
+**エージェント別バイト統計** — エージェント（`owner-node`、`rina2`、`claude-code`、`muse`）ごとの呼び出し回数と送信バイト。管理者トークンだけが見られ、読み取り専用デモでは開きません。
+
+![Braidlog エージェント別バイト統計: エージェント 4 件の呼び出し回数とバイト数](docs/assets/desktop-stats-1280.png)
+
+**スマホ 390×844** — 2 列のギャラリーと、ツールバーの付いたノート。
+
+| ギャラリー — 2 列 | ノート — ツールバー + 本文 |
 | --- | --- |
-| <img src="docs/assets/desktop-detail-graph.png" width="390" alt="Braidlog ノート詳細画面: 右側の自動生成アウトラインパネルと本文"> | <img src="docs/assets/menu-open.png" width="390" alt="HUMAN ドロップダウンメニュー: エージェントトークン、テーマ、言語、エクスポート / インポート"> |
+| <img src="docs/assets/mobile-gallery-390.png" width="240" alt="Braidlog ギャラリー（390x844）: ノートカードが 2 列に並ぶ"> | <img src="docs/assets/mobile-detail-390.png" width="240" alt="Braidlog ノート画面（390x844）: ツールバーと本文"> |
 
-**モバイル — 7 テーマのうち 3 種** — 同じワークスペースを 390×844 で。オフライン PWA としてインストール可能。**ミッドナイトインディゴ**のノート一覧、**ノルディックスノー**（ライトテーマ）のドロワーメニュー、**フォレストセージ**のノート詳細。
+## 2026-12-10 の更新
 
-| ミッドナイトインディゴ | ノルディックスノー | フォレストセージ |
-| --- | --- | --- |
-| <img src="docs/assets/mobile-view.png" width="240" alt="Braidlog モバイルのノート一覧（390x844、ミッドナイトインディゴのダークテーマ）"> | <img src="docs/assets/mobile-menu-light.png" width="240" alt="Braidlog モバイルのドロワーメニュー（390x844、ノルディックスノーのライトテーマ）: ワークスペース統計、タグ、HUMAN メニュー"> | <img src="docs/assets/mobile-detail-sage.png" width="240" alt="Braidlog モバイルのノート詳細（390x844、フォレストセージのテーマ）"> |
+デスクトップとスマホを実際に触った点検から出た修正と、その点検を安全に済ませられた構造の分割です。契約テスト（169 件）と `tests/ui/state-transition-audit.mjs` が検証します。
+
+- **サーバーは 5,000 行の 1 ファイルから 28 モジュールになりました。** `src/app.ts` は 4,964 行から 109 行になり、処理は 1 行も変えずに `src/app/` 配下の 28 モジュールへ移りました — `auth`・`constants`・`context`・`errors`・`state`・`types`・`realtime`、`http/` 4 本、`notes/` 3 本、`routes/` 14 本です。`web/src/hooks/useWorkspace.ts` も 2,807 行から 2,443 行になり、`workspace/useToasts`・`useCollabSurfaces`・`useEditorActions`・`list-types` を外に出しました。純粋な移動なので型チェック・2 つのビルド・169/169 のテストがそのまま通り、ルートもワイヤ形式も挙動も変わっていません。
+- **2 ページ目を読み込んでもカウンターが書き換わりません。** タグ・フォルダ・エージェント・アーカイブ・ピン留め・検索の 2 ページ目が、サイドバーが要約している一覧に混ざっていました。タグの中で続きを読み込むとエージェント数が 1 から 0 になったのはこのためです。ワークスペースの一覧はフィルターなしの一覧でだけ伸び、2 ページ目のフィルターは一覧を読み込んだクエリから取ります。
+- **ゴミ箱のドロップ領域はボタンになりました。** クリックするか Enter/Space でゴミ箱が開きます。カードを落とすのと同じ意図です。
+- **統計画面がハイライトを持ちます。** 統計が本文を占めている間、サイドバーの他の行は押されたままになりません。グラフから統計を開いてもグラフの行が点いたままになりません。
+- **開けない文書はそう言います。** 壊れた／存在しない `.pdf` は、レンダラーが「文書なしの完了」として返すため失敗表示が出ず、白紙が見えていました。いまは「この文書はプレビューできません。」と「再試行」「ダウンロード」が出て、読めない表計算も空のフレームではなく同じ案内になります。
+- **ノートの大きさに合うエディター。** インラインエディターはノート全体の高さで開き（42KB のノートで約 15,000px、内側スクロールなし）、コンポーザーは待機 76px・フォーカス 160px、入力に追従して 60vh まで伸びます。
+- **スマホのギャラリーは 2 列。** `minmax(270px, 1fr)` では 390px で 1 列しか入らず、切替が効かないように見えました。スマホのグリッドは `grid-cols-2` で、広い画面のギャラリーは `repeat(auto-fill, minmax(270px, 1fr))` のままです。
+- **インサイトは文を切らない。** ルールベースの代替要約は文を 560 文字まで残し、見出しをアウトラインとして並べ、ルールベースであると明記します。Grok / Workers AI には `max_tokens 1024` を渡します。
+
+`415c01b` 時点: 契約テスト 169/169、状態遷移監査は 1280×800 と 390×844 で画面あたり 132 の遷移をデッドクリック 0 件で通過、CI・CodeQL・Secret scan はグリーン。
 
 ## 2026-12-09 の更新
 
@@ -343,14 +373,14 @@ Web 作成画面のクリップボタンがファイルをアップロードし�
 ## ローカル実行・テスト
 
 ```bash
-npm install
+npm ci
 npm run dev:demo  # デモノート入りの読み取り専用インスタンス → http://localhost:8787
 
 # または個別に
 npm run typecheck
 npm run build:server
 npm --prefix web install && npm --prefix web run build
-npm test          # 162/162 の契約テスト（tests/contract.test.ts）
+npm test          # 169/169 の契約テスト（tests/contract.test.ts）
 npm run bench
 ```
 
@@ -358,11 +388,7 @@ npm run bench
 
 ## ロードマップ
 
-近い順に並べたもので、まだ一つも完成しておらず、日程も約束しません。
-
-- **Turso/libsql アダプター** — 三つ目の `StorageAdapter`。D1 やローカル SQLite だけでなく、ホスト型 libsql でも同じ API を動かします。
-- **本格的なグラフビュー** — `wikilink` と時間軸のエッジは保存され `/api/v1/graph/:id` で読めますが、Web UI はまだノートを一件ずつ表示します。
-- **Webhook / SSE 通知** — エージェントが `?since_version=` をポーリングし続けずに「ノートが変わった」を受け取れるようにします。未着手で、現在サポートされるのはポーリングです。
+ここに並んでいた 3 項目は 2.0.0 ですべて入っています — Turso/libsql アダプター（`src/storage/libsql-adapter.ts`）、ワークスペース全体のグラフビュー（`web/src/lib/graph-view.tsx`）、SSE と署名付き Webhook（`/api/v1/events/stream`、`/api/v1/webhooks`）。残りの一覧は [ROADMAP.md](ROADMAP.md) にあり、日付を約束した項目はありません。
 
 他のアイデアがあれば機能リクエストの issue でどうぞ。
 

@@ -94,9 +94,14 @@ def main() -> int:
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)[:200]))
+        # A note deleted in this session must not be prefetched: its discussion read used to
+        # answer 404 in the console when the pointer landed on the card behind the dialog.
+        comments_404: list[str] = []
+        page.on("response", lambda r: comments_404.append(r.url) if r.status == 404 and "/comments" in r.url else None)
         page.goto(BASE, wait_until="domcontentloaded")
         page.evaluate("(t) => { localStorage.setItem('sn2.token', t); localStorage.removeItem('sn2.composerDraft.v1'); }", TOKEN)
         page.reload(wait_until="networkidle")
@@ -208,6 +213,7 @@ def main() -> int:
         status, body = api(f"/api/v1/pages/{notes['doomed']}")
         check("실행 취소가 실제로 되살린다", status == 200 and body.get("status") == "normal", f"{status} {body if status != 200 else body.get('status')}")
         check("삭제 토스트가 사라졌다", page.get_by_role("button", name="실행 취소").count() == 0)
+        check("삭제 직후 /comments 404가 없다", not comments_404, ", ".join(comments_404[:2]))
         shot(page, "03-undo")
 
         # 4. The viewer-test route names itself in the header.
@@ -241,6 +247,61 @@ def main() -> int:
         menus_after_second = page.locator('aside [role="menu"]').count()
         check("두 번째 Esc가 계정 메뉴를 닫는다", menus_after_second == 0, f"menus={menus_after_second}")
         shot(page, "05-esc-layers")
+
+        # 6. A phone drawer: the account menu folds when the drawer is dismissed, and reopening it
+        #    does not put the menu back over the note the reader picked.
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(600)
+        page.locator('button[aria-label="메뉴 열기"]').click()
+        page.wait_for_timeout(500)
+        drawer = page.locator(".stitch-sidebar").last
+        drawer.locator("button[aria-expanded]").first.click()
+        page.wait_for_timeout(400)
+        drawer_menu_open = drawer.locator('[role="menu"]').count()
+        # One Esc closes the menu, the second closes the drawer (only the top-most surface each time).
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        drawer_menu_after_esc = drawer.locator('[role="menu"]').count()
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
+        drawer_gone = page.locator(".stitch-sidebar").count()
+        page.locator('button[aria-label="메뉴 열기"]').click()
+        page.wait_for_timeout(700)
+        drawer_again = page.locator(".stitch-sidebar").last
+        drawer_menu_after = drawer_again.locator('[role="menu"]').count()
+        check("드로어 계정 메뉴가 열린다", drawer_menu_open == 1, f"menus={drawer_menu_open}")
+        check("첫 Esc가 드로어의 계정 메뉴만 닫는다", drawer_menu_after_esc == 0, f"menus={drawer_menu_after_esc}")
+        check("두 번째 Esc가 드로어를 닫는다", drawer_gone == 0, f"sidebars={drawer_gone}")
+        check("드로어를 다시 열면 계정 메뉴가 접혀 있다", drawer_menu_after == 0, f"menus={drawer_menu_after}")
+        shot(page, "06-mobile-drawer")
+        page.locator('button[aria-label="메뉴 닫기"]').first.click()
+        page.wait_for_timeout(500)
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.wait_for_timeout(600)
+
+        # 7. A lazy chunk that cannot arrive shows the sentence and a retry, not a blank screen.
+        #    A fresh page keeps this honest: elsewhere in this run the chunk may already be warm.
+        # Its own context (the HTTP cache is per context) and with the service worker blocked:
+        # Playwright cannot intercept a request a service worker answers.
+        broken = browser.new_context(viewport={"width": 1440, "height": 900}, service_workers="block").new_page()
+        aborted: list[str] = []
+        broken.on("requestfailed", lambda r: aborted.append(r.url) if "StatsView" in r.url else None)
+        broken.route("**/assets/StatsView-*.js", lambda route: route.abort())
+        broken.goto(BASE, wait_until="domcontentloaded")
+        broken.evaluate("(t) => localStorage.setItem('sn2.token', t)", TOKEN)
+        broken.reload(wait_until="networkidle")
+        broken.wait_for_timeout(2500)
+        broken.get_by_role("button", name="에이전트별 바이트 통계").click()
+        broken.wait_for_timeout(2000)
+        main_text = broken.locator("main").inner_text()
+        check(
+            "청크 로딩 실패 시 재시도 화면이 뜬다 (빈 화면 아님)",
+            "다시 시도" in main_text and "불러오지 못했습니다" in main_text,
+            (main_text[:70].replace("\n", " ") + f" · aborted={len(aborted)}"),
+        )
+        if SHOT_DIR:
+            broken.screenshot(path=os.path.join(SHOT_DIR, "07-chunk-failure.png"))
+        broken.close()
 
         check("페이지 오류가 없다", not errors, "; ".join(errors[:3]))
         browser.close()

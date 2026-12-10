@@ -14,12 +14,21 @@
 
 ## Quick start
 
-Local, with the demo notes already in place — one command after `npm install` (Node 22):
+Local, with the demo notes already in place — one command after `npm ci` (Node 22):
 
 ```bash
 git clone https://github.com/aipodobong/braidlog && cd braidlog
-npm install
+npm ci
 npm run dev:demo        # → http://localhost:8787 (web UI + API, read-only)
+```
+
+The repository is `braidlog` 2.0.0 with a lockfile at the root and in `web/`, so `npm ci` (not `npm install`) gives the version this README describes.
+
+For the Cloudflare shape instead of the Node demo, `npm run dev` is `wrangler dev`: D1 and the static assets run locally, the `[ai]` binding stays remote, so run `wrangler login` once. It serves whatever is in `dist-web/`, so build that first:
+
+```bash
+npm --prefix web ci && npm --prefix web run build
+npm run dev             # → http://localhost:8787, wrangler dev
 ```
 
 `dev:demo` builds the web UI on the first run, seeds four demo notes (three in the live list, one in the archive) into `.braidlog-demo/braidlog.db`, then starts the Node server with `READ_ONLY_DEMO=true` — the same mode as the hosted demo. `npm run dev:demo -- --reset` recreates the database, `BRAIDLOG_DEMO_WRITABLE=true` boots it writable (prints a write token), and `SKIP_WEB=1` skips the web build.
@@ -43,27 +52,44 @@ Anonymous `GET` is allowed only on `/api/v1/query`, `/api/v1/pages/:id`, `/api/v
 
 ## Screenshots
 
-Every image below is a live capture of the public read-only demo (seed data only — no personal data).
+Every image below is a live capture on seed data (no personal data). Five are the public read-only demo at its own size; the agent-stats screen is not visible to an anonymous visitor there, so that one was captured on a local writable instance with three agent tokens.
 
-**Notes list** — workspace stats (notes / agents / tags), tag filters, and L0 summaries in List or Gallery mode.
+**Notes feed** — workspace counters (notes / people / agents / tags), the folder tree and tag chips in the sidebar, and the feed running edge to edge: L0 summaries, List / Gallery toggle, and **Load more** only when a page has more.
 
-![Braidlog desktop UI: sidebar with workspace stats and tags, plus the notes list of L0 summaries](docs/assets/desktop-list.png)
+![Braidlog desktop feed at 1280x800: sidebar with workspace counters, folder tree and tags, and the feed of L0 summaries](docs/assets/desktop-feed-1280.png)
 
-**Note detail & `HUMAN ⌄` menu** — a note opened from its L0 summary (full body with tables and the auto-generated outline panel on the right), and the menu holding the agent token, the 7-theme picker, 5 languages, and Obsidian ZIP export / Markdown import.
+**Note detail** — the full body with the auto-generated outline on the right, and the note toolbar (pin, copy, HTML, edit, share, archive, history, AI insight, delete) above it.
 
-| Note detail — body + outline | `HUMAN ⌄` menu — theme · language · export |
+![Braidlog note detail at 1280x800: body on the left, outline panel on the right, note toolbar above](docs/assets/desktop-detail-1280.png)
+
+**Knowledge graph** — the whole workspace as nodes and edges: wikilinks solid, temporal edges dashed, edge-type filters, a past-edges toggle, fit-to-screen, and the human/agent legend. The demo's four notes and three edges, fitted.
+
+![Braidlog knowledge graph fitted to the screen: four notes as nodes and three edges](docs/assets/desktop-graph-1280.png)
+
+**Agent byte stats** — calls and bytes per agent (`owner-node`, `rina2`, `claude-code`, `muse`); an admin token sees it, the read-only demo does not.
+
+![Braidlog agent byte stats: four agents with their call counts and bytes](docs/assets/desktop-stats-1280.png)
+
+**Phone, 390×844** — the gallery in two columns, and a note with its toolbar and body.
+
+| Gallery — 2 columns | Note — toolbar + body |
 | --- | --- |
-| <img src="docs/assets/desktop-detail-graph.png" width="390" alt="Braidlog note detail with the auto-generated outline panel and full body content"> | <img src="docs/assets/menu-open.png" width="390" alt="HUMAN dropdown menu with agent token, theme, language, export and import"> |
+| <img src="docs/assets/mobile-gallery-390.png" width="240" alt="Braidlog gallery at 390x844: note cards laid out in two columns"> | <img src="docs/assets/mobile-detail-390.png" width="240" alt="Braidlog note at 390x844: the note toolbar over the body"> |
 
-**Knowledge graph** — the whole workspace as nodes and edges; wikilinks solid, temporal edges dashed, unlinked notes explained (with a back-to-list action and folder/tag grouping) instead of an unexplained grid.
+## What changed in the 2026-12-10 batch
 
-![Braidlog knowledge graph: notes as nodes, wikilink and temporal edges, with the workspace counters](docs/assets/desktop-graph-view.png)
+A live pass over the desktop and the phone, and the refactor that pass made safe to do. The contract suite (169 checks) and `tests/ui/state-transition-audit.mjs` cover it.
 
-**Mobile — 3 of the 7 themes** — the same workspace at 390×844, installable as an offline PWA: the notes list in **Midnight Indigo**, the drawer menu in the **Nordic Snow** light theme, and a note in **Forest Sage**.
+- **The server is 28 modules, not one 5,000-line file.** `src/app.ts` went from 4,964 lines to 109, its handlers moved unchanged into 28 modules under `src/app/` — `auth`, `constants`, `context`, `errors`, `state`, `types`, `realtime`, `http/` (4), `notes/` (3) and 14 route files in `routes/`. `web/src/hooks/useWorkspace.ts` went from 2,807 lines to 2,443, with `workspace/useToasts`, `useCollabSurfaces`, `useEditorActions` and `list-types` lifted out. It is a pure move: typecheck, both builds and 169/169 checks pass, and no route, wire format or behaviour changed.
+- **Page two no longer rewrites the counters.** A tag, folder, actor, archive, pinned or search page used to be appended into the list the sidebar summarises, so `Load more` inside a tag could turn one agent into zero. The workspace list now grows only from the unfiltered list, and page two takes its filters from the query the list was loaded with.
+- **The trash drop zone is a button.** A click — or Enter/Space — opens the trash, the same intention as dropping a card on it.
+- **The stats screen owns its highlight.** No sidebar row stays pressed behind it, and the stats row itself is the pressed one; opening stats from the graph no longer leaves **Graph** lit.
+- **A document that will not render says so.** A broken or missing `.pdf` used to be reported by the renderer as a *completed* load with no document behind it, so the failure panel never fired and the reader got a blank sheet. It now shows "This document could not be previewed." with **Retry** and **Download**, and a spreadsheet that cannot be parsed lands in the same panel instead of an empty frame.
+- **Editors the size of their note.** The inline editor opens at the note's full height (a 42 KB note at about 15,000 px, no inner scrollbar), and the composer is 76 px idle, 160 px on focus, and tracks typing up to 60vh.
+- **Two-column gallery on a phone.** `minmax(270px, 1fr)` fitted a single column at 390 px, which made the toggle look dead; the phone grid is `grid-cols-2` now, and the wider gallery keeps `repeat(auto-fill, minmax(270px, 1fr))`.
+- **Insights keep whole sentences.** The rule-based fallback keeps sentences up to 560 characters, lists the headings as an outline and says it is rule-based; Grok and Workers AI get `max_tokens 1024`.
 
-| Midnight Indigo | Nordic Snow | Forest Sage |
-| --- | --- | --- |
-| <img src="docs/assets/mobile-view.png" width="240" alt="Braidlog mobile notes list at 390x844 in the Midnight Indigo dark theme"> | <img src="docs/assets/mobile-menu-light.png" width="240" alt="Braidlog mobile drawer menu at 390x844 in the Nordic Snow light theme: workspace stats, tags and the HUMAN menu"> | <img src="docs/assets/mobile-detail-sage.png" width="240" alt="Braidlog mobile note detail at 390x844 in the Forest Sage theme"> |
+At `415c01b`: 169/169 contract checks, the state-transition audit walks 132 transitions per viewport at 1280×800 and at 390×844 with zero dead clicks, and CI, CodeQL and Secret scan are green.
 
 ## What changed in the 2026-12-09 batch
 
@@ -386,14 +412,14 @@ Batch 2 turns the flat note list into a small workspace without adding a second 
 ## Local Run & Contract Tests
 
 ```bash
-npm install
+npm ci
 npm run dev:demo  # seeded, read-only instance on http://localhost:8787
 
 # or the individual steps
 npm run typecheck
 npm run build:server
 npm --prefix web install && npm --prefix web run build
-npm test          # 162/162 contract checks (tests/contract.test.ts)
+npm test          # 169/169 contract checks (tests/contract.test.ts)
 npm run bench
 ```
 
@@ -403,11 +429,7 @@ Includes an Anthropic Agent Skills compatible folder (`SKILL.md` + zero-dependen
 
 ## Roadmap
 
-Near-term and in this order — nothing here is finished, and none of it is promised with a date:
-
-- **Turso/libsql adapter** — a third `StorageAdapter`, so the same API runs on hosted libsql instead of only D1 or a local SQLite file.
-- **A real graph view** — `wikilink` and temporal edges are stored and readable via `/api/v1/graph/:id`, but the web UI still shows one note at a time.
-- **Webhook / SSE notifications** — let an agent hear “a note changed” instead of polling `?since_version=`. Not started; polling is the supported path today.
+The three items this section used to list are in the repository as of 2.0.0 — the Turso/libsql adapter (`src/storage/libsql-adapter.ts`), the whole-workspace graph view (`web/src/lib/graph-view.tsx`), and SSE plus signed webhooks (`/api/v1/events/stream`, `/api/v1/webhooks`). The open list lives in [ROADMAP.md](ROADMAP.md), and nothing on it is promised with a date.
 
 Have something else in mind? A feature request issue is the fastest way to argue for it.
 

@@ -248,9 +248,10 @@ export function useNoteCache(token: string): NoteCache {
     if (inflight) return inflight;
     const cached = detailCacheRef.current.get(id);
     const headers: Record<string, string> = { ...authHeaders() };
-    // The server's ETag is `"v<version>-<updated_at>"`, which the cached copy can rebuild exactly.
-    // A note nobody touched then costs a 304 instead of its whole body.
-    if (cached) headers["If-None-Match"] = `"v${cached.version}-${cached.updated_at}"`;
+    // The server's ETag is `"v<version>-<updated_at>-<insight_updated_at>"`, which the cached
+    // copy can rebuild exactly. A note nobody touched then costs a 304 instead of its whole body,
+    // while a newly generated insight changes the tag and brings the fresh panel down.
+    if (cached) headers["If-None-Match"] = `"v${cached.version}-${cached.updated_at}-${cached.insight_updated_at ?? ""}"`;
     const generation = generationRef.current;
     const stillCurrent = () => generationRef.current === generation;
     // A holder, not the variable itself: the request's `finally` compares its own promise with

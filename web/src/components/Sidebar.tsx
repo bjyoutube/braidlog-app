@@ -107,6 +107,8 @@ export interface SidebarProps {
   openViewerTest?: () => void;
   /** Leaving the stats screen when another list is chosen (it is a screen, not a modal). */
   setStatsOpen?: (open: boolean) => void;
+  /** True while the stats screen owns the main column, so no list row claims the highlight. */
+  statsOpen?: boolean;
 
   folders: FolderRow[];
   folderPaths: string[];
@@ -173,6 +175,7 @@ export function Sidebar({
   loadList,
   applyScope,
   openStats,
+  statsOpen,
   openViewerTest,
   setStatsOpen,
   folders,
@@ -575,7 +578,7 @@ export function Sidebar({
             <button
               key={entry.id}
               type="button"
-              aria-pressed={!selectedId && scope === entry.id}
+              aria-pressed={!selectedId && !statsOpen && scope === entry.id}
               onClick={() => {
                 if (selectedId) closeDetail();
                 if (entry.id === "all") {
@@ -596,7 +599,7 @@ export function Sidebar({
                 onClose?.();
               }}
               className={`flex h-11 items-center gap-2.5 rounded-lg px-2.5 text-left font-medium md:h-8 ${
-                !selectedId && scope === entry.id ? "stitch-accent-soft" : "hover:opacity-80"
+                !selectedId && !statsOpen && scope === entry.id ? "stitch-accent-soft" : "hover:opacity-80"
               }`}
             >
               {entry.icon} {entry.label}
@@ -604,11 +607,14 @@ export function Sidebar({
           ))}
           <button
             type="button"
+            aria-pressed={!selectedId && Boolean(statsOpen)}
             onClick={() => {
               onClose?.();
               void openStats();
             }}
-            className="flex h-11 items-center gap-2.5 rounded-lg px-2.5 text-left font-medium hover:opacity-80 md:h-8"
+            className={`flex h-11 items-center gap-2.5 rounded-lg px-2.5 text-left font-medium md:h-8 ${
+              !selectedId && statsOpen ? "stitch-accent-soft" : "hover:opacity-80"
+            }`}
           >
             <BarChart3 className="size-[17px]" /> {t("nav.stats")}
           </button>
@@ -797,11 +803,24 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* 휴지통: 카드를 끌어다 놓으면 삭제(휴지통 이동)된다. */}
+      {/* 휴지통: 카드를 끌어다 놓으면 삭제(휴지통 이동)된다. 누르면 휴지통도 열린다. */}
       <div className="mt-auto pt-3">
         <div
           {...trashDropProps}
-          className={`flex min-h-11 items-center gap-2 rounded-lg border border-dashed px-2.5 text-[12px] transition-colors md:min-h-8 ${
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            // A press is the same intention as a drop: look at (and restore from) the trash.
+            void openTrash();
+            onClose?.();
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            void openTrash();
+            onClose?.();
+          }}
+          className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed px-2.5 text-[12px] transition-colors md:min-h-8 ${
             dropTrash ? "ring-1 ring-red-400" : ""
           }`}
           style={{

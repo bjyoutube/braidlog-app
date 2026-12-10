@@ -484,7 +484,11 @@ export function NoteFeed({
                 <div
                   className={
                     viewMode === "gallery"
-                      ? "grid gap-3 [&>*]:min-w-0 [grid-template-columns:repeat(auto-fill,minmax(270px,1fr))]"
+                      // Two columns on a phone: `minmax(270px,1fr)` only fits one column in a
+                      // 390px PWA (~366px of content), so gallery looked exactly like the list
+                      // (user report "갤러리모드 눌러도 게시판모드에서 안바뀜"). From `sm` up the
+                      // cards flow into as many 270px columns as the screen allows.
+                      ? "grid grid-cols-2 gap-2.5 [&>*]:min-w-0 sm:gap-3 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]"
                       : "flex flex-col gap-2.5"
                   }
                 >

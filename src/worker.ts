@@ -52,6 +52,9 @@ function createWorkerAi(env: Env): AiAdapter | undefined {
           },
           body: JSON.stringify({
             model: "grok-3-mini",
+            // An unset cap let the provider answer with a short default; ask for a summary long
+            // enough to finish its last sentence instead.
+            max_tokens: 1024,
             messages: [
               { role: "system", content: prompt ?? "Summarize concisely in markdown." },
               { role: "user", content: content.slice(0, 8000) },
@@ -66,6 +69,7 @@ function createWorkerAi(env: Env): AiAdapter | undefined {
       }
       if (env.AI) {
         const res = (await env.AI.run("@cf/meta/llama-3.2-3b-instruct" as Parameters<Ai["run"]>[0], {
+          max_tokens: 1024,
           messages: [{ role: "user", content: `${prompt ?? "Summarize in markdown:"}\n\n${content.slice(0, 6000)}` }],
         })) as { response?: string };
         return { model: "@cf/meta/llama-3.2-3b-instruct", summary: res.response ?? "" };

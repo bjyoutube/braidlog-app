@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, FolderTree, Maximize2, Minus, Plus, RefreshCw, Tags } from "lucide-react";
 import { layoutGraph, layoutGrouped, type Point } from "./graph-layout";
 import { actorKind } from "./actor";
+import { GraphThemeMenu, type GraphThemeId } from "../components/GraphThemeMenu";
+import { Graph3DView } from "../components/Graph3DView";
+import type { Graph3DHandle } from "../graph3d/types";
 
 /**
  * B2: the real graph view.
@@ -11,8 +14,11 @@ import { actorKind } from "./actor";
  * temporal graph written by `POST /graph/sync`) is dashed, and an edge that has already ended is
  * only drawn when the temporal layer is switched on.
  *
- * Canvas rather than SVG: 400 nodes and a few thousand edges stay smooth on a phone, and the
- * layout is computed once per data/size change by the pure `layoutGraph` helper.
+ * Two renderers live behind the picture menu. The flat one is this file's own canvas (no WebGL, no
+ * library): 400 nodes and a few thousand edges stay smooth on a phone. The 3D one is a stage built
+ * as its own bundle (`graph3d/`, `vite.graph3d.config.ts`) and fetched only when a 3D picture is
+ * chosen — the notes list and the detail screen never carry three.js, and neither does this build.
+ * It is also the automatic fallback when WebGL is missing.
  */
 
 interface GraphNode {
@@ -51,6 +57,14 @@ type Filter = "all" | "wikilink" | "temporal";
 
 const EDGE_COLORS = { wikilink: "accent", temporal: "muted" } as const;
 
+/** -1..1 from a note id, so a note keeps its depth across redraws without a simulated z. */
+function depthFor(id: string, height: number): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  const unit = (hash % 1000) / 1000;
+  return (unit * 2 - 1) * height * 0.16;
+}
+
 function cssVar(name: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -63,6 +77,7 @@ export function GraphView({
   labels,
   onOpenNote,
   onBack,
+  themeId,
 }: {
   token: string;
   locale: string;
@@ -89,10 +104,21 @@ export function GraphView({
     groupFolder: string;
     groupTag: string;
     ungrouped: string;
+    theme: string;
+    themeText: string;
+    themeNeon: string;
+    themeFocus: string;
+    themeFlat: string;
+    fit: string;
+    hint3d: string;
+    loading3d: string;
+    webglFailed: string;
   };
   onOpenNote: (id: string) => void;
   /** Leaving the graph screen (the empty-edge banner offers it) — a real button, not a hint. */
   onBack?: () => void;
+  /** The app's colour theme; the 3D stage reads its surfaces again when it changes. */
+  themeId?: string;
 }) {
   const [data, setData] = useState<GraphPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -105,6 +131,11 @@ export function GraphView({
   const [hover, setHover] = useState<string | null>(null);
   const [size, setSize] = useState({ width: 800, height: 560 });
   const [view, setView] = useState({ k: 1, x: 0, y: 0 });
+  // The picture: the three 3D stages are the default (the titles-as-nodes view reads best with
+  // no edges), and "flat" is the canvas below plus the automatic fallback when WebGL is missing.
+  const [theme, setTheme] = useState<GraphThemeId>("text");
+  const [webglNote, setWebglNote] = useState(false);
+  const graph3dRef = useRef<Graph3DHandle | null>(null);
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -182,6 +213,25 @@ export function GraphView({
     return map;
   }, [visibleEdges]);
 
+  // Read once per app theme: `data-theme` swaps the CSS variables under us, and a 3D stage drawn
+  // with the old surface would sit as a bright rectangle in a dark room.
+  const colors3d = useMemo(
+    () => ({
+      surface: cssVar("--surface", "#ffffff"),
+      border: cssVar("--border", "#e2e8f0"),
+      muted: cssVar("--muted", "#64748b"),
+      text: cssVar("--text", "#111827"),
+      accent: cssVar("--accent", "#4f46e5"),
+      agent: "#0ea5e9",
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [themeId],
+  );
+  const fallBackToFlat = useCallback(() => {
+    setTheme("flat");
+    setWebglNote(true);
+  }, []);
+
   // The layout is O(n²) per relaxation pass; recomputing it for every pixel a resize reports made
   // a phone drop frames. Bucketing the canvas to ~160px keeps it stable while the pane moves.
   const layoutBucket = `${Math.round(size.width / 160)}x${Math.round(size.height / 160)}`;
@@ -212,11 +262,42 @@ export function GraphView({
     [nodes, visibleEdges, layoutBucket, grouped],
   );
 
+  // The 3D stage draws the flat view's own arrangement, lifted: same x/y, a deterministic depth
+  // that depends only on the note's id. Pinned positions mean no second simulation, the two
+  // pictures agree, and a label's size is predictable instead of whatever the force layout did.
+  const nodes3d = useMemo(
+    () =>
+      nodes.map((node) => {
+        const point = positions.get(node.id);
+        return {
+          id: node.id,
+          title: node.title,
+          folder: node.folder || "",
+          degree: degree.get(node.id) ?? 0,
+          agent: actorKind(node.last_actor, node.actor_kind) === "agent",
+          x: point?.x ?? 0,
+          y: point?.y ?? 0,
+          z: depthFor(node.id, size.height),
+        };
+      }),
+    [nodes, degree, positions, size.height],
+  );
+  const links3d = useMemo(
+    () =>
+      visibleEdges.map((edge) => ({
+        source: edge.src_id,
+        target: edge.dst_id,
+        rel: edge.rel,
+        ended: Boolean(edge.valid_until && Date.parse(edge.valid_until) <= Date.now()),
+      })),
+    [visibleEdges],
+  );
+
   // Open on the content, not on a mostly empty canvas. `positions` is memoised on the payload and
   // the measured size, so its identity changing *is* "a new picture" — fitting then is right, and
   // gating it on a separate key let a size change draw the old layout unscaled (the cluster sat in
-  // a corner of the canvas).
-  useEffect(() => {
+  // a corner of the canvas). The same function is the control bar's "fit to screen" in 2D.
+  const fitFlatView = useCallback(() => {
     if (positions.size === 0) return;
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
@@ -239,6 +320,10 @@ export function GraphView({
       y: (size.height - height * k) / 2 - minY * k,
     });
   }, [positions, size.width, size.height]);
+
+  useEffect(() => {
+    fitFlatView();
+  }, [fitFlatView]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -380,8 +465,9 @@ export function GraphView({
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-3" data-testid="graph-view">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+          <div className="min-w-0">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
             <span aria-hidden="true">🕸</span> {headline}
           </h2>
@@ -389,6 +475,34 @@ export function GraphView({
             {labels.subtitle} · {nodes.length} {counts.node} · {visibleEdges.length} {counts.edge}
           </p>
         </div>
+        {/* The picture picker and the fit button share one row: the picker takes the width on a
+            phone and the fit button keeps its size, so neither overflows a 390px screen. */}
+        <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end">
+          <GraphThemeMenu
+            value={theme}
+            label={labels.theme}
+            options={[
+              { id: "text", label: labels.themeText },
+              { id: "neon", label: labels.themeNeon },
+              { id: "focus", label: labels.themeFocus },
+              { id: "flat", label: labels.themeFlat },
+            ]}
+            onChange={setTheme}
+          />
+          <button
+            type="button"
+            data-testid="graph-fit"
+            onClick={() =>
+              theme === "flat" ? fitFlatView() : graph3dRef.current?.fit()
+            }
+            className="stitch-btn h-9 shrink-0 gap-1.5 px-2.5 text-[12px] hover:opacity-80"
+            style={{ backgroundColor: "var(--surface-2)" }}
+          >
+            <Maximize2 className="size-3.5" aria-hidden="true" />
+            {labels.fit}
+          </button>
+        </div>
+      </div>
         {/* Four filter chips plus refresh used to wrap onto three lines on a phone; one
             scrollable row keeps the canvas where the reader expects it. */}
         <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:w-auto sm:flex-wrap sm:overflow-visible">
@@ -425,7 +539,7 @@ export function GraphView({
         </div>
       </div>
 
-      {nodes.length > 0 && !loading && visibleEdges.length === 0 && (
+      {theme === "flat" && nodes.length > 0 && !loading && visibleEdges.length === 0 && (
         <div
           role="status"
           className="flex flex-col gap-2 rounded-xl border p-3"
@@ -472,6 +586,7 @@ export function GraphView({
         className="relative w-full overflow-hidden rounded-2xl border"
         style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", height: "min(68vh, 620px)" }}
       >
+        {theme === "flat" ? (
         <canvas
           ref={canvasRef}
           data-testid="graph-canvas"
@@ -559,25 +674,41 @@ export function GraphView({
             });
           }}
         />
+        ) : (
+          <Graph3DView
+            ref={graph3dRef}
+            nodes={nodes3d}
+            links={links3d}
+            mode={theme}
+            colors={colors3d}
+            onUnavailable={fallBackToFlat}
+            onOpenNote={onOpenNote}
+            loadingLabel={labels.loading3d}
+          />
+        )}
 
-        <div className="absolute bottom-2.5 right-2.5 flex flex-col gap-1">
-          {[
-            { label: labels.zoomIn, action: () => setView((v) => ({ ...v, k: Math.min(4, v.k * 1.2) })), icon: <Plus className="size-4" /> },
-            { label: labels.zoomOut, action: () => setView((v) => ({ ...v, k: Math.max(0.3, v.k / 1.2) })), icon: <Minus className="size-4" /> },
-            { label: labels.reset, action: () => setView({ k: 1, x: 0, y: 0 }), icon: <Maximize2 className="size-4" /> },
-          ].map((button) => (
-            <button
-              key={button.label}
-              type="button"
-              aria-label={button.label}
-              onClick={button.action}
-              className="stitch-btn h-11 w-11 hover:opacity-80"
-              style={{ backgroundColor: "var(--surface-2)" }}
-            >
-              {button.icon}
-            </button>
-          ))}
-        </div>
+        {/* The ± / reset stack belongs to the flat canvas; the 3D stage zooms with the wheel and a
+            pinch, and its fit button sits in the control bar above. */}
+        {theme === "flat" && (
+          <div className="absolute bottom-2.5 right-2.5 flex flex-col gap-1">
+            {[
+              { label: labels.zoomIn, action: () => setView((v) => ({ ...v, k: Math.min(4, v.k * 1.2) })), icon: <Plus className="size-4" /> },
+              { label: labels.zoomOut, action: () => setView((v) => ({ ...v, k: Math.max(0.3, v.k / 1.2) })), icon: <Minus className="size-4" /> },
+              { label: labels.reset, action: () => setView({ k: 1, x: 0, y: 0 }), icon: <Maximize2 className="size-4" /> },
+            ].map((button) => (
+              <button
+                key={button.label}
+                type="button"
+                aria-label={button.label}
+                onClick={button.action}
+                className="stitch-btn h-11 w-11 hover:opacity-80"
+                style={{ backgroundColor: "var(--surface-2)" }}
+              >
+                {button.icon}
+              </button>
+            ))}
+          </div>
+        )}
 
 
         {nodes.length === 0 && !loading && (
@@ -625,7 +756,14 @@ export function GraphView({
         </span>
         {/* The hint is a sentence: give it the whole width and let it wrap by word, instead of a
             flex item clipped at the viewport edge. */}
-        <span className="w-full whitespace-normal break-keep leading-relaxed">{labels.hint}</span>
+        <span className="w-full whitespace-normal break-keep leading-relaxed">
+          {theme === "flat" ? labels.hint : labels.hint3d}
+        </span>
+        {webglNote && (
+          <span role="status" className="w-full whitespace-normal break-keep leading-relaxed" style={{ color: "var(--accent)" }}>
+            {labels.webglFailed}
+          </span>
+        )}
       </div>
     </div>
   );

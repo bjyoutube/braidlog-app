@@ -11,7 +11,7 @@
  */
 
 import type { ClipboardEvent as ReactClipboardEvent, Dispatch, DragEvent as ReactDragEvent, RefObject, SetStateAction } from "react";
-import { useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import type { createTranslator } from "../i18n";
 import { useDraftText } from "../lib/draft-store";
@@ -75,6 +75,71 @@ export function NoteComposer({
   // Read once per change instead of once per keystroke: the picture toggle only cares whether
   // the draft holds an image, not where it is.
   const hasImage = useMemo(() => /!\[[^\]]*\]\(/.test(draft), [draft]);
+  // An empty composer is a compact 76 px line so the feed stays the page; focusing it opens a
+  // 160 px writing box and the box then follows the text it holds, up to 60vh. Blurring an
+  // empty composer folds it back. Heights are measured in one animation frame per keystroke,
+  // and only `min-height` is transitioned — the content height must track typing instantly or
+  // the caret trails the text (the "글이 긴거 올리니 랙" class of complaint).
+  const [focused, setFocused] = useState(false);
+  const expanded = composerFull || focused || draft.trim().length > 0;
+  const heightFrame = useRef<number | null>(null);
+  const syncComposerHeight = () => {
+    const el = draftRef.current;
+    if (!el) return;
+    if (composerFull) {
+      el.style.height = "";
+      el.style.overflowY = "";
+      return;
+    }
+    const floor = expanded ? 160 : 76;
+    const ceiling = typeof window === "undefined" ? 420 : Math.max(floor, Math.round(window.innerHeight * 0.6));
+    // `auto` (and no min-height) first so a shrunken draft reports its real content height, not
+    // the old box's floor: `scrollHeight` never drops below the element's own height, so with
+    // `min-height: 160px` still in place an empty composer measured 160 and the height stayed
+    // pinned after the blur ("글이 짧으면 짧게" never happened).
+    // The min-height transition would otherwise animate our temporary 0px instead of applying
+    // it, and `scrollHeight` would still read the old floor (an empty box measured 160).
+    const previousMin = el.style.minHeight;
+    const previousTransition = el.style.transition;
+    el.style.transition = "none";
+    el.style.height = "auto";
+    el.style.minHeight = "0px";
+    const border = Math.max(0, el.offsetHeight - el.clientHeight);
+    const content = el.scrollHeight + border;
+    el.style.minHeight = previousMin;
+    el.style.transition = previousTransition;
+    if (content > floor) {
+      el.style.height = `${Math.min(content, ceiling)}px`;
+      el.style.overflowY = content > ceiling ? "auto" : "hidden";
+    } else {
+      // Let `min-height` own the size: its transition is what animates focus/blur.
+      el.style.height = "";
+      el.style.overflowY = "hidden";
+    }
+  };
+  const queueComposerHeight = () => {
+    if (typeof requestAnimationFrame !== "function") return;
+    if (heightFrame.current !== null) cancelAnimationFrame(heightFrame.current);
+    heightFrame.current = requestAnimationFrame(() => {
+      heightFrame.current = null;
+      syncComposerHeight();
+    });
+  };
+  useLayoutEffect(() => {
+    if (composerTab !== "write") return;
+    syncComposerHeight();
+    return () => {
+      if (heightFrame.current !== null) {
+        cancelAnimationFrame(heightFrame.current);
+        heightFrame.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded, composerFull, composerTab]);
+  useEffect(() => {
+    if (composerTab === "write") queueComposerHeight();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
 
   return (
     <fieldset disabled={readOnly} className={readOnly ? "hidden" : "contents"}>
@@ -152,12 +217,18 @@ export function NoteComposer({
             rows={composerFull ? 20 : 3}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onPaste={(e) => void handleEditorPaste("draft", e)}
             onDrop={(e) => void handleEditorDrop("draft", e)}
             placeholder={t("composer.placeholder")}
-            style={{ wordBreak: "keep-all", overflowWrap: "normal" }}
+            style={{
+              wordBreak: "keep-all",
+              overflowWrap: "normal",
+              ...(composerFull ? {} : { minHeight: expanded ? 160 : 76, maxHeight: "60vh", transition: "min-height 160ms ease" }),
+            }}
             className={`w-full resize-none rounded bg-transparent text-[14px] leading-relaxed outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-              composerFull ? "min-h-0 flex-1" : ""
+              composerFull ? "min-h-0 flex-1 overflow-y-auto" : "overflow-hidden"
             }`}
           />
         ) : (

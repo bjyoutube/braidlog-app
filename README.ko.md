@@ -16,12 +16,21 @@
 
 ## 빠른 시작
 
-데모 노트가 이미 들어 있는 상태로 로컬에서 바로 실행합니다. Node 22 기준, `npm install` 다음 명령 하나면 됩니다.
+데모 노트가 이미 들어 있는 상태로 로컬에서 바로 실행합니다. Node 22 기준, `npm ci` 다음 명령 하나면 됩니다.
 
 ```bash
 git clone https://github.com/aipodobong/braidlog && cd braidlog
-npm install
+npm ci
 npm run dev:demo        # → http://localhost:8787 (웹 UI + API, 읽기 전용)
+```
+
+이 저장소는 `braidlog` 2.0.0이고 루트와 `web/`에 각각 잠금 파일이 있습니다. 이 문서가 말하는 버전을 그대로 깔려면 `npm install` 대신 `npm ci`를 쓰세요.
+
+Node 데모 대신 Cloudflare 구성으로 띄우려면 `npm run dev`가 곧 `wrangler dev`입니다. D1과 정적 자산은 로컬에서 돌고 `[ai]` 바인딩만 원격이라 `wrangler login`이 한 번 필요합니다. `dist-web/`에 있는 것을 그대로 서빙하므로 웹부터 빌드하세요.
+
+```bash
+npm --prefix web ci && npm --prefix web run build
+npm run dev             # → http://localhost:8787, wrangler dev
 ```
 
 `dev:demo`는 첫 실행 때 웹 UI를 빌드하고, 데모 노트 4편(목록 3편 + 보관함 1편)을 `.braidlog-demo/braidlog.db`에 시드한 뒤, 호스팅 데모와 같은 `READ_ONLY_DEMO=true` 모드로 Node 서버를 띄웁니다. `npm run dev:demo -- --reset`은 DB를 새로 만들고, `BRAIDLOG_DEMO_WRITABLE=true`는 쓰기 가능 모드(쓰기 토큰 출력)로 띄우며, `SKIP_WEB=1`은 웹 빌드를 건너뜁니다.
@@ -47,23 +56,44 @@ curl -s -X POST 'https://braidlog-demo.aipodobong.workers.dev/api/v1/ingest' -H 
 
 ## 스크린샷
 
-모든 이미지는 공개 읽기 전용 데모의 실제 화면을 그대로 촬영한 것입니다(시드 데이터만 사용 — 개인 정보 없음).
+모든 이미지는 시드 데이터만 있는 실제 화면입니다(개인 정보 없음). 다섯 장은 공개 읽기 전용 데모를 그 크기 그대로 찍었고, 에이전트별 바이트 통계 화면은 데모가 익명 방문자에게 열어 주지 않아 쓰기 가능한 로컬 인스턴스에서 에이전트 토큰 세 개로 찍었습니다.
 
-**노트 목록** — 워크스페이스 통계(노트 / 에이전트 / 태그), 태그 필터, L0 요약 목록(List·Gallery 전환).
+**메모 목록** — 사이드바의 워크스페이스 통계(노트 / 사람 / 에이전트 / 태그), 폴더 트리, 태그 칩과, 남는 폭을 다 쓰는 목록. L0 요약, 목록·갤러리 전환, 다음 페이지가 있을 때만 나오는 `더 불러오기`.
 
-![Braidlog 데스크톱 화면: 워크스페이스 통계·태그가 있는 사이드바와 L0 요약 노트 목록](docs/assets/desktop-list.png)
+![Braidlog 데스크톱 목록(1280x800): 워크스페이스 통계·폴더 트리·태그가 있는 사이드바와 L0 요약 목록](docs/assets/desktop-feed-1280.png)
 
-**노트 상세 & `HUMAN ⌄` 메뉴** — L0 요약에서 열어 본 한 건의 노트(표가 있는 본문, 복사·편집 도구줄, 오른쪽 자동 생성 목차 패널)와, 에이전트 토큰·7가지 테마·5개 언어·옵시디언 ZIP 내보내기·마크다운 가져오기가 모인 메뉴.
+**노트 상세** — 오른쪽에 자동 생성 목차, 위쪽에 노트 도구줄(고정·복사·HTML·편집·공유·보관·이력·AI 인사이트·삭제), 가운데에 본문.
 
-| 노트 상세 — 본문 + 목차 | `HUMAN ⌄` 메뉴 — 테마 · 언어 · 내보내기 |
+![Braidlog 노트 상세(1280x800): 왼쪽 본문, 오른쪽 목차, 위 도구줄](docs/assets/desktop-detail-1280.png)
+
+**지식 그래프** — 워크스페이스 전체를 노드와 엣지로. 위키링크는 실선, 시간 엣지는 점선, 엣지 종류 필터·과거 연결 표시·화면에 맞추기·사람/에이전트 범례. 데모의 노트 4편과 엣지 3개를 화면에 맞춘 모습입니다.
+
+![Braidlog 지식 그래프: 노트 4개가 노드, 엣지 3개가 화면에 맞춰진 모습](docs/assets/desktop-graph-1280.png)
+
+**에이전트별 바이트 통계** — 에이전트(`owner-node`, `rina2`, `claude-code`, `muse`)별 호출 수와 전송 바이트. 관리자 토큰만 볼 수 있어 읽기 전용 데모에서는 열리지 않습니다.
+
+![Braidlog 에이전트별 바이트 통계: 에이전트 4개의 호출 수와 바이트](docs/assets/desktop-stats-1280.png)
+
+**휴대폰 390×844** — 2열 갤러리와, 도구줄이 붙은 노트.
+
+| 갤러리 — 2열 | 노트 — 도구줄 + 본문 |
 | --- | --- |
-| <img src="docs/assets/desktop-detail-graph.png" width="390" alt="Braidlog 노트 상세 화면: 오른쪽 자동 생성 목차 패널과 본문"> | <img src="docs/assets/menu-open.png" width="390" alt="HUMAN 드롭다운 메뉴: 에이전트 토큰, 테마, 언어, 내보내기/가져오기"> |
+| <img src="docs/assets/mobile-gallery-390.png" width="240" alt="Braidlog 갤러리(390x844): 노트 카드 두 열 배치"> | <img src="docs/assets/mobile-detail-390.png" width="240" alt="Braidlog 노트 화면(390x844): 도구줄과 본문"> |
 
-**모바일 — 7가지 테마 중 3종** — 같은 워크스페이스를 390×844 화면으로, 오프라인 PWA로 설치 가능. **미드나이트 인디고** 노트 목록, **노르딕 스노우** 라이트 테마의 서랍 메뉴, **포레스트 세이지** 노트 상세.
+## 2026-12-10 업데이트
 
-| 미드나이트 인디고 | 노르딕 스노우 | 포레스트 세이지 |
-| --- | --- | --- |
-| <img src="docs/assets/mobile-view.png" width="240" alt="Braidlog 모바일 노트 목록(390x844, 미드나이트 인디고 다크 테마)"> | <img src="docs/assets/mobile-menu-light.png" width="240" alt="Braidlog 모바일 서랍 메뉴(390x844, 노르딕 스노우 라이트 테마): 워크스페이스 통계, 태그, HUMAN 메뉴"> | <img src="docs/assets/mobile-detail-sage.png" width="240" alt="Braidlog 모바일 노트 상세(390x844, 포레스트 세이지 테마)"> |
+데스크톱과 폰을 직접 눌러 본 점검에서 나온 수정과, 그 점검이 안전하게 만든 구조 개편입니다. 계약 테스트(169개)와 `tests/ui/state-transition-audit.mjs`가 함께 검사합니다.
+
+- **서버가 5,000줄 한 파일에서 28개 모듈이 됐습니다.** `src/app.ts`는 4,964줄에서 109줄로 줄고, 처리부는 한 줄도 바꾸지 않은 채 `src/app/` 아래 28개 모듈로 옮겨졌습니다 — `auth`·`constants`·`context`·`errors`·`state`·`types`·`realtime`, `http/` 4개, `notes/` 3개, `routes/` 14개입니다. `web/src/hooks/useWorkspace.ts`도 2,807줄에서 2,443줄이 되고 `workspace/useToasts`·`useCollabSurfaces`·`useEditorActions`·`list-types`가 빠져나갔습니다. 순수 이동이라 타입 검사·두 빌드·169/169 테스트가 그대로 통과했고, 라우트도 전송 형식도 동작도 바뀌지 않았습니다.
+- **2페이지를 불러와도 통계가 덮어써지지 않습니다.** 태그·폴더·에이전트·보관함·고정·검색 목록의 2페이지가 사이드바가 요약하는 목록에 섞여 들어가서, 태그 안에서 `더 불러오기`를 누르면 `에이전트 1`이 `0`이 되곤 했습니다. 이제 워크스페이스 목록은 필터 없는 목록으로만 늘고, 2페이지의 필터는 목록을 처음 불러온 질의에서 가져옵니다.
+- **휴지통 드롭존이 버튼이 됐습니다.** 클릭하거나 Enter/Space를 누르면 휴지통이 열립니다. 카드를 끌어다 놓는 것과 같은 뜻입니다.
+- **통계 화면이 강조를 가져갑니다.** 통계가 본문을 차지하는 동안 사이드바의 다른 줄은 눌린 채로 남지 않고, 눌린 줄은 통계 줄입니다. 그래프에서 통계를 열어도 `그래프`가 켜진 채 남지 않습니다.
+- **안 열리는 문서는 그렇다고 말합니다.** 깨졌거나 없는 `.pdf`는 렌더러가 '문서 없이 완료'로 보고해서 실패 화면이 뜨지 않고 빈 종이가 보였습니다. 이제 "이 문서를 미리 볼 수 없습니다."와 `다시 시도`·`내려받기`가 나오고, 읽지 못한 스프레드시트도 빈 프레임 대신 같은 안내를 받습니다.
+- **노트 크기만큼 커지는 편집기.** 인라인 편집기는 노트 전체 높이로 열리고(42KB 노트는 약 15,000px, 안쪽 스크롤 없음), 작성창은 대기 76px·포커스 160px에 입력을 따라 60vh까지 늘어납니다.
+- **휴대폰에서 갤러리 2열.** `minmax(270px, 1fr)`라 390px에서는 한 열만 들어가 전환 버튼이 죽은 것처럼 보였습니다. 이제 휴대폰 격자는 `grid-cols-2`이고, 넓은 화면의 갤러리는 `repeat(auto-fill, minmax(270px, 1fr))`를 그대로 씁니다.
+- **인사이트는 문장을 끊지 않습니다.** 규칙 기반 대체 요약은 문장을 560자까지 살리고, 제목을 목차로 붙이고, 규칙 기반이라고 밝힙니다. Grok·Workers AI에는 `max_tokens 1024`를 줍니다.
+
+`415c01b` 기준: 계약 테스트 169/169, 상태 전이 감사가 1280×800과 390×844에서 화면당 132개 전이를 죽은 클릭 0건으로 통과, CI·CodeQL·Secret scan 초록불.
 
 ## 2026-12-09 업데이트
 
@@ -352,14 +382,14 @@ curl -s -X POST "$BASE/api/v1/files" -H "Authorization: Bearer $TOKEN" -F "file=
 ## 로컬 실행 및 계약 테스트
 
 ```bash
-npm install
+npm ci
 npm run dev:demo  # 데모 노트가 시드된 읽기 전용 인스턴스 → http://localhost:8787
 
 # 또는 단계별로
 npm run typecheck
 npm run build:server
 npm --prefix web install && npm --prefix web run build
-npm test          # 162/162 계약 테스트 (tests/contract.test.ts)
+npm test          # 169/169 계약 테스트 (tests/contract.test.ts)
 npm run bench
 ```
 
@@ -367,11 +397,7 @@ npm run bench
 
 ## 로드맵
 
-가까운 순서대로 정리했고, 아직 하나도 끝나지 않았으며 날짜를 약속하지 않습니다.
-
-- **Turso/libsql 어댑터** — 세 번째 `StorageAdapter`. D1이나 로컬 SQLite 파일뿐 아니라 호스팅 libsql에서도 같은 API를 돌립니다.
-- **진짜 그래프 뷰** — `wikilink`·시간 엣지는 저장되어 `/api/v1/graph/:id`로 읽을 수 있지만, 웹 UI는 아직 노트를 하나씩 보여줍니다.
-- **웹훅 / SSE 알림** — 에이전트가 `?since_version=`을 계속 폴링하지 않고 “노트가 바뀌었다”를 받게 합니다. 아직 시작 전이고, 지금 지원되는 방식은 폴링입니다.
+이 자리에 있던 세 항목은 2.0.0에 모두 들어와 있습니다 — Turso/libsql 어댑터(`src/storage/libsql-adapter.ts`), 워크스페이스 전체 그래프 뷰(`web/src/lib/graph-view.tsx`), SSE와 서명 웹훅(`/api/v1/events/stream`, `/api/v1/webhooks`). 남은 목록은 [ROADMAP.md](ROADMAP.md)에 있고, 날짜를 약속한 항목은 없습니다.
 
 다른 아이디어가 있다면 기능 제안 이슈로 남겨 주세요.
 

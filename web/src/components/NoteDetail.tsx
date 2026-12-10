@@ -15,7 +15,7 @@ import type {
   RefObject,
   SetStateAction,
 } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Archive, Check, Code2, Copy, Folder, History, Pencil, Pin, Share2, Sparkles, Trash2 } from "lucide-react";
 import { createTranslator } from "../i18n";
 import type { Locale } from "../i18n";
@@ -223,6 +223,53 @@ export function NoteDetail({
 }: NoteDetailProps) {
   // Only this editor (and its preview / save button) follows the text being typed.
   const [editDraft, setEditDraft] = useDraftText("edit");
+  // The inline editor is exactly as tall as the note it holds: a 31 KB note opened into a
+  // fixed 280 px window with its own scrollbar, and a two-line note got the same box. The
+  // height follows `scrollHeight` (measured after `height:auto`, so shrinking works too)
+  // while the box is inline; the full-screen editor keeps its flex height. Keystrokes are
+  // batched into one animation frame so typing in a long note never pays a layout per key.
+  const editHeightFrame = useRef<number | null>(null);
+  const syncEditHeight = () => {
+    const el = editRef.current;
+    if (!el) return;
+    if (editorFull) {
+      el.style.height = "";
+      return;
+    }
+    // Measure without the floor: `scrollHeight` cannot go below the box the floor gives it.
+    const previousMin = el.style.minHeight;
+    el.style.height = "auto";
+    el.style.minHeight = "0px";
+    const border = Math.max(0, el.offsetHeight - el.clientHeight);
+    const content = el.scrollHeight + border;
+    el.style.minHeight = previousMin;
+    el.style.height = `${content}px`;
+  };
+  const queueEditHeight = () => {
+    if (typeof requestAnimationFrame !== "function") return;
+    if (editHeightFrame.current !== null) cancelAnimationFrame(editHeightFrame.current);
+    editHeightFrame.current = requestAnimationFrame(() => {
+      editHeightFrame.current = null;
+      syncEditHeight();
+    });
+  };
+  // Before paint when the editor opens (or the writer switches tabs), so the box never flashes
+  // at its default height; then once per frame while the text changes.
+  useLayoutEffect(() => {
+    if (!editing || editorTab !== "write") return;
+    syncEditHeight();
+    return () => {
+      if (editHeightFrame.current !== null) {
+        cancelAnimationFrame(editHeightFrame.current);
+        editHeightFrame.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, editorFull, editorTab]);
+  useEffect(() => {
+    if (editing && editorTab === "write") queueEditHeight();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editDraft]);
   // A read-only account (the demo, or a read token) sees the note and no write affordances.
   const writeLocked = demoMode || readOnly;
   return (
@@ -622,15 +669,19 @@ export function NoteDetail({
                     {editorTab === "write" ? (
                       <textarea
                         ref={editRef}
-                        rows={editorFull ? 24 : 16}
+                        rows={editorFull ? 24 : 4}
                         value={editDraft}
                         onChange={(e) => setEditDraft(e.target.value)}
                         onPaste={(e) => void handleEditorPaste("edit", e)}
                         onDrop={(e) => void handleEditorDrop("edit", e)}
                         className={`w-full rounded-xl border p-3 font-mono text-[13px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                          editorFull ? "min-h-0 flex-1" : ""
+                          editorFull ? "min-h-0 flex-1 resize-none overflow-y-auto" : "resize-none overflow-hidden"
                         }`}
-                        style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}
+                        style={{
+                          backgroundColor: "var(--bg)",
+                          borderColor: "var(--border)",
+                          ...(editorFull ? {} : { minHeight: 140 }),
+                        }}
                       />
                     ) : (
                       <div

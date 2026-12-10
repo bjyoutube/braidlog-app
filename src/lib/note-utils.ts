@@ -62,6 +62,68 @@ export function extractSummaryL0(md: string, maxChars = 200): string {
   return clean.slice(0, maxChars);
 }
 
+/**
+ * The deterministic insight for a workspace with no AI binding or API key.
+ *
+ * It used to be `extractSummaryL0(content, 240)`, a plain `slice`: the panel ended mid-word and
+ * mid-sentence (`…필터 선택이`) and said nothing about being rule-based. This builder keeps whole
+ * sentences up to a readable budget, falls back to the last word boundary with an ellipsis when a
+ * single sentence is longer than the budget, lists the note's headings as an outline, and labels
+ * itself as local. Nothing here ever cuts inside a word.
+ */
+export function buildLocalInsight(md: string, maxChars = 560): string {
+  const source = stripFrontmatter(md);
+  const headings = extractHeadingsL1(source);
+  const prose = source
+    .replace(/```[\s\S]*?```/g, "\n\n") // fenced code is not prose
+    .replace(/^\s*\|.*\|\s*$/gm, "") // table rows
+    .replace(/^\s*#{1,6}\s.*$/gm, "") // headings become the outline
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links keep their text
+    .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, a: string, b?: string) => b || a)
+    .replace(/^\s*[-*+]\s+(?:\[[ xX]\]\s*)?/gm, "") // bullets / checkboxes
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/[`*_]/g, "")
+    .replace(/\r/g, "");
+  const units: string[] = [];
+  for (const block of prose.split(/\n{2,}/)) {
+    const line = block.replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    // `. ` also ends a Korean sentence (`…보고입니다. 심각도 요약`), so this covers both scripts.
+    for (const sentence of line.split(/(?<=[.!?。！？])\s+/)) {
+      const trimmed = sentence.trim();
+      if (trimmed) units.push(trimmed);
+    }
+  }
+  let body = "";
+  // Complete sentences first: a trailing bullet (`- 첫 번째 결함`) is a useful line but a poor
+  // place to end a summary, so it is only used when the note has no sentence at all.
+  const sentenceUnits = units.filter((unit) => /[.!?。！？]$/.test(unit));
+  const pool = sentenceUnits.length > 0 ? sentenceUnits : units;
+  for (const unit of pool) {
+    const next = body ? `${body} ${unit}` : unit;
+    if (next.length > maxChars) break;
+    body = next;
+  }
+  if (!body) {
+    const first = pool[0] ?? prose.replace(/\s+/g, " ").trim();
+    const head = first.slice(0, maxChars);
+    const space = head.lastIndexOf(" ");
+    body = `${(space > maxChars * 0.4 ? head.slice(0, space) : head).trim()}…`;
+  }
+  // A line that still ends without a mark says the note goes on; never leave a bare cut.
+  if (!/[.!?。！？…]$/.test(body)) body = `${body}…`;
+  const outline = headings
+    .filter((heading) => heading.level > 1)
+    .slice(0, 6)
+    .map((heading) => `- ${heading.text}`)
+    .join("\n");
+  const lines = ["### Summary", "", body];
+  if (outline) lines.push("", "### Outline", outline);
+  lines.push("", "*(local rule-based summary — no AI key configured)*");
+  return lines.join("\n");
+}
+
 export function extractHeadingsL1(md: string): Array<{ level: number; text: string }> {
   const out: Array<{ level: number; text: string }> = [];
   let inFence = false;

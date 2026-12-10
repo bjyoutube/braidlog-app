@@ -6,25 +6,30 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --config vite.viewer.config.ts",
+    "build": "tsc --noEmit && vite build --config vite.graph3d.config.ts && vite build && vite build --config vite.viewer.config.ts",
     "preview": "vite preview",
-    "build:viewer": "vite build --config vite.viewer.config.ts"
+    "build:viewer": "vite build --config vite.viewer.config.ts",
+    "build:graph3d": "vite build --config vite.graph3d.config.ts"
   },
   "dependencies": {
     "@file-viewer/preset-office": "^3.3.7",
     "@file-viewer/react": "^3.3.7",
     "@file-viewer/renderer-hangul": "^3.3.7",
+    "3d-force-graph": "^1.80.3",
     "dompurify": "^3.5.1",
     "lucide-react": "^0.511.0",
     "mermaid": "^11.17.2",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "three": "^0.187.0",
+    "three-spritetext": "^1.10.0"
   },
   "devDependencies": {
     "@file-viewer/vite-plugin": "^3.3.7",
     "@tailwindcss/vite": "^4.1.8",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.5.2",
     "tailwindcss": "^4.1.8",
     "typescript": "^5.8.3",

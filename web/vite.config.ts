@@ -6,6 +6,9 @@ import tailwindcss from "@tailwindcss/vite";
 // graph (pdf.js, Word/Excel/PowerPoint, Hangul WASM) is compiled separately by
 // `vite.viewer.config.ts` into `/viewer/braidlog-viewer.js` and loaded on demand. That keeps the
 // first page load small and lets the heavy renderer build run on its own.
+//
+// The 3D graph follows the same rule for the same reason: `vite.graph3d.config.ts` compiles
+// `src/graph3d/` into `/graph3d/braidlog-graph3d.js`, and this build copies it from `public/`.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // A per-build id, used as the service worker's registration query: a new deploy must make the

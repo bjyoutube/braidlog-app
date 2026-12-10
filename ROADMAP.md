@@ -1,6 +1,6 @@
 # Braidlog Roadmap
 
-> Last updated: 2026-12-09 (four-audit integration patch — base: `main` `ad43069`)
+> Last updated: 2026-12-10 (pure-move module split — base: `main` `71da12f`)
 
 ## Near-term Product Roadmap — delivered 2026-12-08
 
@@ -253,11 +253,26 @@ contract suite grew to **162 checks** (#157 `#tag`/code fences, #158 bracketed w
 - **Benchmark & finish retrieval v2** — Workers AI reranking (`@cf/baai/bge-reranker-base`, QMD
   75/25 → 40/60 blending), a scoped Cache API layer (60–300s, invalidated on write), the
   p50/p95 · Recall@10 · MRR harness, and an LLM query-expansion cap (hard 300–500ms timeout).
-- **Modularize the remaining large files** — `src/app.ts` (~4.7k lines) and
-  `hooks/useWorkspace.ts` (~2.5k) still need a pure-move split into domain slices; this batch
-  extracted what it touched (`src/lib/search.ts`, `lib/html-sandbox-core.ts`, `StatsView.tsx`,
-  `hooks/useSidebarWidth.ts`) but did not take the risk of a whole-file refactor in the same
-  deploy. `gabotechs/dep-tree` boundary enforcement is still to add.
+- **Modularize the remaining large files** — ✅ delivered 2026-12-10 on `71da12f` (pure move, no
+  behaviour change): `src/app.ts` **4,964 → 109 lines** (`src/app/{types,constants,errors,state,
+  auth,realtime,context}`, `src/app/http/{body,keys,respond,security}`,
+  `src/app/notes/{meta,graph,write}`, and 14 `src/app/routes/*` registration modules behind one
+  order table) and `web/src/hooks/useWorkspace.ts` **2,807 → 2,443 lines**
+  (`workspace/{list-types,useToasts,useCollabSurfaces,useEditorActions}`). 169/169 contract tests,
+  `tsc` (server + web) 0 errors, web build green, 0 circular imports; the 110-entry route table and
+  the `/api/v1/openapi.json`, `/llms.txt` and `/api/v1/agent/guide` bodies are byte-identical to
+  `71da12f`. Still to add: `gabotechs/dep-tree` boundary enforcement, and the frontend
+  list/detail split (needs the Playwright UI suite wired into CI first).
+- **[P2] remy `loadMore` overwrites `allItems` on a refetch** — loading a second page after a list
+  refresh replaces the accumulated array instead of appending, so the rows already on screen
+  vanish until the next full load.
+- **[P3] Sidebar trash drop zone ignores clicks** — clicking the drop zone's own hint area does
+  nothing; only dragging a note onto it opens the trash.
+- **[P3] Stats click leaves the sidebar '그래프' highlight** — after the graph view, opening the
+  agent-token stats keeps the graph entry highlighted as the active view.
+- **[Low] A broken `.pdf`/`.xlsx` document opens to a blank body with no failure message**
+  (`web/src/lib/doc-viewer-impl.tsx:153`); `.hwpx`/`.pptx` still render. Show a render-failed
+  notice with the file name instead of an empty pane.
 - **Refresh README screenshots & feature docs** — re-capture desktop/390px screenshots from the
   demo instance after this polish and align the four READMEs (the feature lists in this batch are
   described in `README.md` only so far).

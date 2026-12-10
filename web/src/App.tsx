@@ -200,6 +200,7 @@ export function App() {
           openStats={openStats}
           openViewerTest={openViewerTest}
           setStatsOpen={setStatsOpen}
+          statsOpen={statsOpen}
           folders={folders}
           foldersLoaded={foldersLoaded}
           folderPaths={folderPaths}
@@ -331,6 +332,7 @@ export function App() {
               openStats={openStats}
               openViewerTest={openViewerTest}
           setStatsOpen={setStatsOpen}
+              statsOpen={statsOpen}
               folders={folders}
           foldersLoaded={foldersLoaded}
               folderPaths={folderPaths}
@@ -541,9 +543,19 @@ export function App() {
                   groupTag: t("graph.groupTag"),
                   ungrouped: t("graph.ungrouped"),
                   backToList: t("graph.backToList"),
+                  theme: t("graph.theme"),
+                  themeText: t("graph.themeText"),
+                  themeNeon: t("graph.themeNeon"),
+                  themeFocus: t("graph.themeFocus"),
+                  themeFlat: t("graph.themeFlat"),
+                  fit: t("graph.fit"),
+                  hint3d: t("graph.hint3d"),
+                  loading3d: t("graph.loading3d"),
+                  webglFailed: t("graph.webglFailed"),
                 }}
                 onOpenNote={(id) => void openDetail(id)}
                 onBack={goHome}
+                themeId={theme}
               />
             </Suspense>
             </ErrorBoundary>

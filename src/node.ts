@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { randomBytes } from "node:crypto";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createSupernoteApp } from "./app.js";
+import { resolveBootstrapToken } from "./lib/bootstrap-token.js";
 import { LocalFsBlobAdapter } from "./storage/local-blob-adapter.js";
 import { NodeSqliteAdapter } from "./storage/sqlite-adapter.js";
 
@@ -19,12 +19,9 @@ try {
 
 const readOnlyDemo = process.env.READ_ONLY_DEMO === "true";
 
-// A read-only demo forbids every write, so it needs no write token at all.
-let token = process.env.BOOTSTRAP_TOKEN?.trim();
-if (!token && !readOnlyDemo) {
-  token = `sn2_${randomBytes(18).toString("hex")}`;
-  console.warn(`BOOTSTRAP_TOKEN not set; generated ephemeral admin token: ${token}`);
-}
+// A read-only demo forbids every write, so it needs no write token at all. A generated token is
+// announced but never printed (see lib/bootstrap-token.ts).
+const token = resolveBootstrapToken({ token: process.env.BOOTSTRAP_TOKEN, readOnlyDemo });
 
 // C1: mirror worker.ts — the read-only public token the web UI sends in demo mode
 // (`Authorization: Bearer demo-public-readonly`) must resolve to a read identity here too.

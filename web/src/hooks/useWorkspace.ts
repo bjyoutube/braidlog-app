@@ -1,23 +1,28 @@
 /**
- * The workspace controller: every piece of state, every effect and every handler the shell needs,
- * in one hook. `App` keeps the layout and the routing decision; this keeps the session.
+ * The workspace controller: every piece of state, every effect and every handler the shell needs.
+ * `App` keeps the layout and the routing decision; this keeps the session.
  *
- * Extracted verbatim from `App.tsx` (no behaviour change): the 0ms cache paint, the comment
- * prefetch, the WAAPI motion, drag & drop, the Escape shortcut, sign-in/invite handling and the
- * per-note request guards all moved as they were.
+ * The action groups that only read state now live next door: `workspace/useCollabSurfaces`
+ * (invites, tokens, trash, history), `workspace/useEditorActions` (the markdown toolbar) and
+ * `workspace/useToasts` (the toast). The state itself, and the order of the effects that
+ * paint it, stay here.
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent } from "react";
 import { createTranslator, type Locale } from "../i18n";
-import { insertText, localStamp, prefixLines, toggleHeading, wrapSelection, type EditorKind } from "../lib/editor";
+import { insertText, type EditorKind } from "../lib/editor";
 import { compressImage, formatBytes } from "../lib/image-compress";
 import { animateDetailIn, animateFade, animateIn, animatePopover, EASE_PRIMARY, paneDuration } from "../lib/motion";
 import { actorKind } from "../lib/actor";
 import { getDraftText, setDraftText } from "../lib/draft-store";
-import { agentOnboardingPrompt, blobToDataUrl, headingsOf, previewSummary, readInviteToken, stripWikiMarks, tagsOf } from "../lib/note-utils";
+import { blobToDataUrl, headingsOf, previewSummary, readInviteToken, stripWikiMarks, tagsOf } from "../lib/note-utils";
 import { useNoteCache } from "./useNoteCache";
 import { listCacheKey, useListCache } from "./useListCache";
+import { matchesListText, type ActivityListBody, type FolderListBody, type ListPageBody, type TagListBody } from "./workspace/list-types";
+import { useCollabSurfaces } from "./workspace/useCollabSurfaces";
+import { useEditorActions } from "./workspace/useEditorActions";
+import { useToasts } from "./workspace/useToasts";
 import type {
   ActivityRow,
   CommentsFetch,
@@ -32,31 +37,6 @@ import type {
   ViewScope,
 } from "../types";
 
-// The shapes the list surfaces come back with, as far as the cache needs to know them.
-interface ListPageBody {
-  items: MemoSummary[];
-  total?: number;
-  next_cursor?: string | null;
-}
-interface FolderListBody {
-  items?: FolderRow[];
-  paths?: string[];
-}
-interface TagListBody {
-  items?: Array<{ tag: string; count: number }>;
-}
-interface ActivityListBody {
-  items?: ActivityRow[];
-}
-
-function matchesListText(item: MemoSummary, needle: string): boolean {
-  const q = needle.toLowerCase();
-  return (
-    (item.title ?? "").toLowerCase().includes(q) ||
-    (item.summary_l0 ?? "").toLowerCase().includes(q) ||
-    tagsOf(item).some((tag) => tag.toLowerCase().includes(q))
-  );
-}
 
 export function useWorkspace() {
   const [locale, setLocale] = useState<Locale>(() => (localStorage.getItem("sn2.locale") as Locale) || "ko");
@@ -175,6 +155,16 @@ export function useWorkspace() {
   // request; the older one may still be on the wire, and its rows must not overwrite the newer
   // answer (the classic "click All notes, see the tag's page arrive last" bug).
   const listReqRef = useRef(0);
+  // The filters the list on screen was actually loaded with (`loadList` may be called with
+  // options that differ from state). `loadMore` reads the next page for *that* list, and only
+  // that list may append to the workspace totals.
+  const listQueryRef = useRef<{
+    q: string;
+    scope: ViewScope;
+    folder: string | null;
+    actor: string | null;
+    tag: string | null;
+  }>({ q: "", scope: "all", folder: null, actor: null, tag: null });
   // Which `/tags` answer the sidebar may paint: a scope change issues a new request while the
   // older one is still in the air, and the late answer used to describe the wrong folder.
   const tagsReqRef = useRef(0);
@@ -276,10 +266,9 @@ export function useWorkspace() {
   const [commentDraft, setCommentDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
   const commentFileRef = useRef<HTMLInputElement | null>(null);
-  const [toast, setToast] = useState("");
-  // A toast can carry one action ("실행 취소") for the few seconds it is on screen.
-  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
+  // The toast and its timer: one owner, so a second message cannot be cut short by the
+  // first one's timeout.
+  const { toast, toastAction, setToast, setToastAction, toastTimerRef, showToast, dismissToast } = useToasts();
   // Bumped on every sign-out (and rejected credential): the shell is remounted under this key, so
   // no component-local state from the previous reader survives into the next session.
   const [sessionKey, setSessionKey] = useState(0);
@@ -303,26 +292,6 @@ export function useWorkspace() {
     localStorage.setItem("sn2.locale", locale);
   }, [locale]);
 
-  const dismissToast = () => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = null;
-    }
-    setToast("");
-    setToastAction(null);
-  };
-
-  const showToast = (message: string, action?: { label: string; run: () => void }) => {
-    // A second toast used to be cleared by the *first* toast's timer, cutting the new one short.
-    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    setToast(message);
-    setToastAction(action ?? null);
-    toastTimerRef.current = window.setTimeout(() => {
-      toastTimerRef.current = null;
-      setToast("");
-      setToastAction(null);
-    }, action ? 6000 : 4000);
-  };
 
   /**
    * Which keys stay open, top-most first, and how it closes.
@@ -570,6 +539,7 @@ export function useWorkspace() {
     // request; the older one may still be on the wire, and its rows must not overwrite the newer
     // answer (the classic "click All notes, see the tag's page arrive last" bug).
     const reqId = ++listReqRef.current;
+    listQueryRef.current = { q, scope: wantedScope, folder: wantedFolder, actor: wantedActor, tag: wantedTag };
     // One snapshot per (search, scope, folder, actor, tag). A search answer is per-keystroke and
     // stays on the network; every scope the reader lands on is cached.
     const snapshotKey = q.trim()
@@ -815,16 +785,20 @@ export function useWorkspace() {
     if (!nextCursor || loadingMore) return;
     // Page 2 belongs to the list the reader is on now; a filter change meanwhile makes it moot.
     const reqId = listReqRef.current;
+    // Built from the query the list was loaded with, not from state: a caller that passed
+    // `{ scope, folder, tag }` left state a beat behind, and page 2 then belonged to another list.
+    const query = listQueryRef.current;
+    const q = query.q;
     setLoadingMore(true);
     try {
       const params = new URLSearchParams({ limit: "40", cursor: nextCursor });
       // Search results page with their own `off|<n>` cursor: keep `q` so page 2 is the same query.
-      if (search.trim()) params.set("q", search.trim());
-      if (scope === "archived") params.set("status", "archived");
-      if (scope === "pinned") params.set("pinned", "1");
-      if (folderFilter !== null) params.set("folder", folderFilter);
-      if (actorFilter) params.set("actor", actorFilter);
-      if (tagFilter) params.set("tag", tagFilter);
+      if (q.trim()) params.set("q", q.trim());
+      if (query.scope === "archived") params.set("status", "archived");
+      if (query.scope === "pinned") params.set("pinned", "1");
+      if (query.folder !== null) params.set("folder", query.folder);
+      if (query.actor) params.set("actor", query.actor);
+      if (query.tag) params.set("tag", query.tag);
       const res = await fetch(`/api/v1/query?${params.toString()}`, {
         headers: authHeaders(),
       });
@@ -841,7 +815,17 @@ export function useWorkspace() {
       const seen = new Set(items.map((i) => i.id));
       const merged = [...items, ...page.filter((i) => !seen.has(i.id))];
       setItems(merged);
-      if (!search.trim()) setAllItems(merged);
+      // `allItems` is the whole workspace (the sidebar's tag/actor counts and the stats screen
+      // read it). A page fetched under a filter is a subset, and appending it to — or, worse,
+      // putting it in place of — the workspace list left the chrome describing the filter. Only
+      // the unfiltered workspace list grows it, and it grows: page 2 never replaces page 1.
+      const wholeWorkspace =
+        !q.trim() && query.tag === null && query.actor === null && query.folder === null && query.scope === "all";
+      if (wholeWorkspace) {
+        const known = allItems.length >= items.length ? allItems : items;
+        const seenAll = new Set(known.map((i) => i.id));
+        setAllItems([...known, ...page.filter((i) => !seenAll.has(i.id))]);
+      }
       setTotalNotes(Number(data.total ?? totalNotes));
       setNextCursor((data.next_cursor as string | null | undefined) ?? null);
       setListError(null);
@@ -1935,7 +1919,12 @@ export function useWorkspace() {
     leaveOpenNote();
     setStatsOpen(false);
     setActorFilter(actor);
-    void loadList(search, { actor });
+    // An actor is a note list, like a tag: pressing one on the activity timeline or the graph
+    // screen left the reader there (those scopes return before a list load) with the filter set
+    // and nothing on screen (state-transition audit, 2026-12-09). Come back to the list.
+    const nextScope: ViewScope = scope === "activity" || scope === "graph" ? "all" : scope;
+    if (nextScope !== scope) setScope(nextScope);
+    void loadList(search, { scope: nextScope, actor });
   };
 
   const toggleFolderCollapse = (path: string) => {
@@ -2187,19 +2176,32 @@ export function useWorkspace() {
         // The reader may have opened another note while the model was thinking; its insight
         // must not appear under this one.
         if (openNoteIdRef.current !== targetId) return;
-        setInsightMd(j.summary || "");
-        setInsightVersion(typeof j.insight_version === "number" ? j.insight_version : detail.version);
-        setInsightUpdatedAt(typeof j.insight_updated_at === "string" ? j.insight_updated_at : new Date().toISOString());
+        const summary = j.summary || "";
+        const insightVersionNow = typeof j.insight_version === "number" ? j.insight_version : detail.version;
+        const insightUpdatedNow = typeof j.insight_updated_at === "string" ? j.insight_updated_at : new Date().toISOString();
+        setInsightMd(summary);
+        setInsightVersion(insightVersionNow);
+        setInsightUpdatedAt(insightUpdatedNow);
         setDetail((cur) =>
           cur && cur.id === targetId
             ? {
                 ...cur,
-                insight_md: j.summary || "",
-                insight_version: typeof j.insight_version === "number" ? j.insight_version : cur.version,
-                insight_updated_at: typeof j.insight_updated_at === "string" ? j.insight_updated_at : null,
+                insight_md: summary,
+                insight_version: insightVersionNow,
+                insight_updated_at: insightUpdatedNow,
               }
             : cur,
         );
+        // The note cache is what repaints the note when the reader leaves and comes back: without
+        // this, the cached body (fetched before the insight existed) painted an empty panel and
+        // the fresh ETag could not help because the cache held the old text ("AI 생성하고 나갔다
+        // 들어오면 글이 사라짐").
+        cache.patchDetail(targetId, (prev) => ({
+          ...prev,
+          insight_md: summary,
+          insight_version: insightVersionNow,
+          insight_updated_at: insightUpdatedNow,
+        }));
       } else {
         showToast(t("error.insightFailed"));
       }
@@ -2298,269 +2300,17 @@ export function useWorkspace() {
   };
 
   // --- Copy helper: clipboard API first, hidden textarea fallback for older webviews ---
-  const copyText = async (text: string): Promise<boolean> => {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      try {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand("copy");
-        document.body.removeChild(ta);
-        return ok;
-      } catch {
-        return false;
-      }
-    }
-  };
-
-  // --- Invite / access management ---
-  const loadTokens = async () => {
-    setTokensLoading(true);
-    setTokensError(false);
-    try {
-      const r = await fetch("/api/v1/tokens", { headers: authHeaders() });
-      if (!r.ok) {
-        setTokensError(true);
-        return;
-      }
-      setTokens(((await r.json()).items ?? []) as TokenRow[]);
-    } catch {
-      // #17: "could not load" must look different from "there are no tokens".
-      setTokensError(true);
-    } finally {
-      setTokensLoading(false);
-    }
-  };
-
-  const openInvite = () => {
-    setInviteOpen(true);
-    setInviteMsg(null);
-    setInviteOutput("");
-    setInviteShare(null);
-    if (myRole === "admin") void loadTokens();
-  };
-
-  const createInvite = async () => {
-    if (inviteBusy) return;
-    if (demoMode) {
-      setInviteMsg({ kind: "err", text: t("invite.demoDisabled") });
-      return;
-    }
-    const name = inviteName.trim();
-    if (!name) {
-      setInviteMsg({ kind: "err", text: t("invite.nameLabel") });
-      return;
-    }
-    setInviteBusy(true);
-    setInviteMsg(null);
-    setInviteOutput("");
-    setInviteShare(null);
-    try {
-      const res = await fetch("/api/v1/tokens", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ agent_id: name, role: inviteRole, expires_in_days: inviteExpiry }),
-      });
-      if (!res.ok) {
-        const code = (await res.text()).trim();
-        const text =
-          code === "ERR|agent_exists"
-            ? t("invite.agentExists")
-            : code === "ERR|last_admin_protected"
-              ? t("invite.lastAdmin")
-              : t("invite.createFailed");
-        setInviteMsg({ kind: "err", text });
-        return;
-      }
-      const data = (await res.json()) as { token: string };
-      const origin = window.location.origin;
-      if (inviteKind === "human") {
-        const link = `${origin}/#invite=${data.token}`;
-        setInviteOutput(link);
-        setInviteShare({ url: link, text: `${t("invite.title")} · Braidlog` });
-        const ok = await copyText(link);
-        // The token exists either way; if the clipboard is blocked, point at the box below
-        // instead of reporting a failed creation the user would retry into `agent_exists`.
-        setInviteMsg({ kind: "ok", text: ok ? t("invite.humanLinkCopied") : t("invite.copyManual") });
-      } else {
-        const prompt = agentOnboardingPrompt(origin, data.token);
-        setInviteOutput(prompt);
-        setInviteShare(null);
-        const ok = await copyText(prompt);
-        setInviteMsg({ kind: "ok", text: ok ? t("invite.agentPromptCopied") : t("invite.copyManual") });
-      }
-      setInviteName("");
-      if (myRole === "admin") await loadTokens();
-    } catch {
-      setInviteMsg({ kind: "err", text: t("invite.createFailed") });
-    } finally {
-      setInviteBusy(false);
-    }
-  };
-
-  const shareInvite = async () => {
-    if (!inviteShare || !navigator.share) return;
-    try {
-      await navigator.share({ title: "Braidlog", text: inviteShare.text, url: inviteShare.url });
-    } catch {
-      // the user dismissed the share sheet
-    }
-  };
-
-  const changeTokenRole = async (id: string, role: Role) => {
-    try {
-      const res = await fetch(`/api/v1/tokens/${id}`, {
-        method: "PATCH",
-        headers: authHeaders(),
-        body: JSON.stringify({ role }),
-      });
-      if (res.ok) {
-        setTokens((prev) => prev.map((tk) => (tk.id === id ? { ...tk, role } : tk)));
-        return;
-      }
-      const code = (await res.text()).trim();
-      showToast(code === "ERR|last_admin_protected" ? t("invite.lastAdmin") : t("error.actionFailed"));
-      await loadTokens();
-    } catch {
-      showToast(t("error.actionFailed"));
-    }
-  };
-
-  const revokeToken = async (row: TokenRow) => {
-    if (!window.confirm(t("invite.revokeConfirm"))) return;
-    try {
-      const res = await fetch(`/api/v1/tokens/${row.id}`, { method: "DELETE", headers: authHeaders() });
-      if (res.ok) {
-        setTokens((prev) => prev.filter((tk) => tk.id !== row.id));
-        return;
-      }
-      const code = (await res.text()).trim();
-      showToast(code === "ERR|last_admin_protected" ? t("invite.lastAdmin") : t("error.actionFailed"));
-    } catch {
-      showToast(t("error.actionFailed"));
-    }
-  };
-
-  // --- Trash ---
-  const openTrash = async () => {
-    setTrashOpen(true);
-    setTrashBusy(true);
-    setTrashRows([]);
-    try {
-      const r = await fetch("/api/v1/trash", { headers: authHeaders() });
-      if (r.ok) setTrashRows(((await r.json()).items ?? []) as TrashRow[]);
-      else showToast(t("error.actionFailed"));
-    } catch {
-      showToast(t("error.actionFailed"));
-    } finally {
-      setTrashBusy(false);
-    }
-  };
-
-  const restoreTrashed = async (id: string) => {
-    setTrashBusy(true);
-    try {
-      const res = await fetch(`/api/v1/pages/${id}/restore`, { method: "POST", headers: authHeaders() });
-      if (res.ok) {
-        setTrashRows((prev) => prev.filter((row) => row.id !== id));
-        showToast(t("trash.restored"));
-        // A restored note's body may have changed in the trash, and comments cached before it
-        // was deleted do not describe it any more.
-        cache.clearDeleted(id);
-        cache.forgetDetail(id);
-        cache.forgetComments(id);
-        await loadList(search);
-      } else {
-        showToast(statusMessage(res.status));
-      }
-    } catch {
-      showToast(t("error.actionFailed"));
-    } finally {
-      setTrashBusy(false);
-    }
-  };
-
-  const purgeTrashed = async (id: string) => {
-    if (!window.confirm(t("trash.purgeConfirm"))) return;
-    setTrashBusy(true);
-    try {
-      const res = await fetch(`/api/v1/pages/${id}?hard=true`, { method: "DELETE", headers: authHeaders() });
-      if (res.ok) {
-        setTrashRows((prev) => prev.filter((row) => row.id !== id));
-        cache.markDeleted(id);
-        cache.forgetDetail(id);
-        cache.forgetComments(id);
-        await loadList(search);
-      } else {
-        showToast(t("error.actionFailed"));
-      }
-    } finally {
-      setTrashBusy(false);
-    }
-  };
-
-  // --- Version history ---
-  const openHistory = async () => {
-    if (!detail) return;
-    // #16: note A's history must never land in note B's dialog.
-    const targetId = detail.id;
-    setHistoryOpen(true);
-    setHistoryBusy(true);
-    setHistoryRows([]);
-    setHistoryPick(null);
-    setHistoryCurrent(detail.version);
-    try {
-      const res = await fetch(`/api/v1/pages/${encodeURIComponent(targetId)}/history`, { headers: authHeaders() });
-      if (openNoteIdRef.current !== targetId) return;
-      if (res.ok) {
-        const data = await res.json();
-        setHistoryRows((data.items ?? []) as HistoryRow[]);
-        setHistoryCurrent(Number(data.current?.version ?? detail.version));
-      } else {
-        showToast(t("error.actionFailed"));
-      }
-    } catch {
-      if (openNoteIdRef.current === targetId) showToast(t("error.actionFailed"));
-    } finally {
-      setHistoryBusy(false);
-    }
-  };
-
-  const restoreVersion = async () => {
-    if (!detail || !historyPick || demoMode) return;
-    const snap = historyRows.find((row) => row.id === historyPick);
-    if (!snap || snap.content == null) return;
-    if (!window.confirm(t("history.restoreConfirm"))) return;
-    setHistoryBusy(true);
-    try {
-      const res = await fetch(`/api/v1/pages/${detail.id}`, {
-        method: "PUT",
-        headers: authHeaders(),
-        body: JSON.stringify({ expected_version: detail.version, content_md: snap.content }),
-      });
-      if (res.ok) {
-        setHistoryOpen(false);
-        showToast(t("history.restored"));
-        // Restoring a version rewrites the body behind our back: drop the cached copy.
-        cache.forgetDetail(detail.id);
-        if (openNoteIdRef.current === detail.id) await openDetail(detail.id);
-        await loadList(search);
-      } else if (res.status === 409) {
-        showToast(t("note.editConflict"));
-        await openHistory();
-      } else {
-        showToast(t("error.actionFailed"));
-      }
-    } finally {
-      setHistoryBusy(false);
-    }
-  };
+  // Access management, the trash and version history act on the shell's state; they live in
+  // their own hook so the file keeps one owner for that state.
+  const { copyText, loadTokens, openInvite, createInvite, shareInvite, changeTokenRole, revokeToken,
+    openTrash, restoreTrashed, purgeTrashed, openHistory, restoreVersion } = useCollabSurfaces({
+    authHeaders, cache, demoMode, detail, historyPick, historyRows,
+    inviteBusy, inviteExpiry, inviteKind, inviteName, inviteRole, inviteShare, loadList,
+    myRole, openDetail, openNoteIdRef, search, setHistoryBusy, setHistoryCurrent, setHistoryOpen,
+    setHistoryPick, setHistoryRows, setInviteBusy, setInviteMsg, setInviteName, setInviteOpen,
+    setInviteOutput, setInviteShare, setTokens, setTokensError, setTokensLoading, setTrashBusy,
+    setTrashOpen, setTrashRows, showToast, statusMessage, t,
+  });
 
   // --- Comments ---
   const postComment = async () => {
@@ -2601,82 +2351,11 @@ export function useWorkspace() {
   };
 
   // --- Markdown toolbar (composer + inline editor) ---
-  const editorValue = (kind: EditorKind) => getDraftText(kind);
-  const setEditorValue = (kind: EditorKind, next: string) => setDraftText(kind, next);
-  const editorEl = (kind: EditorKind) => (kind === "draft" ? draftRef.current : editRef.current);
-
-  const applyEditorResult = (kind: EditorKind, result: { text: string; selStart: number; selEnd: number }) => {
-    setEditorValue(kind, result.text);
-    const el = editorEl(kind);
-    if (!el) return;
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(result.selStart, result.selEnd);
-    });
-  };
-
-  const runToolbarAction = (kind: EditorKind, action: "heading" | "bold" | "bullet" | "numbered" | "check" | "stamp") => {
-    const el = editorEl(kind);
-    const value = editorValue(kind);
-    const start = el?.selectionStart ?? value.length;
-    const end = el?.selectionEnd ?? value.length;
-    const result =
-      action === "heading"
-        ? toggleHeading(value, start, end)
-        : action === "bold"
-          ? wrapSelection(value, start, end, "**", "**", t("editor.bold"))
-          : action === "bullet"
-            ? prefixLines(value, start, end, () => "- ")
-            : action === "numbered"
-              ? prefixLines(value, start, end, (i) => `${i + 1}. `)
-              : action === "check"
-                ? prefixLines(value, start, end, () => "- [ ] ")
-                : insertText(value, start, end, localStamp());
-    applyEditorResult(kind, result);
-  };
-
-  const pickEditorFile = (kind: EditorKind) => {
-    if (demoMode) {
-      showToast(t("attach.disabledDemo"));
-      return;
-    }
-    if (!blobEnabled) {
-      showToast(t("attach.unavailable"));
-      return;
-    }
-    setToolbarTarget(kind);
-    toolbarFileRef.current?.click();
-  };
-
-  const handleEditorFile = async (fileList: FileList | null) => {
-    const file = fileList?.[0];
-    if (toolbarFileRef.current) toolbarFileRef.current.value = "";
-    if (!file) return;
-    try {
-      const form = new FormData();
-      form.set("file", file);
-      const res = await fetch("/api/v1/files", {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: form,
-      });
-      if (!res.ok) throw new Error(await res.text());
-      const uploaded = (await res.json()) as { url: string; content_type: string };
-      const safeName = file.name.replace(/[[\]]/g, "");
-      const markdown = /^image\//.test(uploaded.content_type)
-        ? `![${safeName}](${uploaded.url})`
-        : `[${safeName}](${uploaded.url})`;
-      const kind = toolbarTarget;
-      const value = editorValue(kind);
-      const el = editorEl(kind);
-      const start = el?.selectionStart ?? value.length;
-      const end = el?.selectionEnd ?? value.length;
-      applyEditorResult(kind, insertText(value, start, end, markdown));
-      showToast(t("attach.done"));
-    } catch {
-      showToast(t("attach.failed"));
-    }
-  };
+  const { editorValue, editorEl, applyEditorResult, runToolbarAction,
+    pickEditorFile, handleEditorFile } = useEditorActions({
+    blobEnabled, demoMode, draftRef, editRef, setToolbarTarget, showToast, t, token,
+    toolbarFileRef, toolbarTarget,
+  });
 
 
   const historyPreview = historyRows.find((row) => row.id === historyPick) ?? null;

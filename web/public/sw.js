@@ -8,7 +8,7 @@
  * - Other same-origin static files use stale-while-revalidate.
  * - /api/ is never intercepted: a note body is private data with its own cache in the app.
  */
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL_CACHE = `braidlog-shell-${VERSION}`;
 const RUNTIME_CACHE = `braidlog-runtime-${VERSION}`;
 const SHELL_URLS = ["/", "/manifest.webmanifest"];
@@ -131,6 +131,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirstNavigation(event));
     return;
   }
+  // The 3D graph stage is a fixed URL that changes with every deploy (the app asks for it with the
+  // build id as a query). Left to stale-while-revalidate it would draw yesterday's stage on the
+  // first visit after a release, so it stays out of the worker entirely.
+  if (url.pathname.startsWith("/graph3d/")) return;
   if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/viewer/")) {
     event.respondWith(cacheFirstAsset(event));
     return;

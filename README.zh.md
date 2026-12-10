@@ -16,12 +16,21 @@
 
 ## 快速开始
 
-带着演示笔记在本地直接运行。Node 22 下 `npm install` 之后只需一条命令。
+带着演示笔记在本地直接运行。Node 22 下 `npm ci` 之后只需一条命令。
 
 ```bash
 git clone https://github.com/aipodobong/braidlog && cd braidlog
-npm install
+npm ci
 npm run dev:demo        # → http://localhost:8787（Web UI + API，只读）
+```
+
+本仓库是 `braidlog` 2.0.0，根目录和 `web/` 各有一份锁文件。要装出本 README 描述的版本，请用 `npm ci` 而不是 `npm install`。
+
+想以 Cloudflare 的形态而不是 Node 演示来跑，`npm run dev` 就是 `wrangler dev`：D1 和静态资源在本地运行，只有 `[ai]` 绑定是远程的，所以需要先 `wrangler login` 一次。它直接提供 `dist-web/` 里的内容，因此要先构建网页。
+
+```bash
+npm --prefix web ci && npm --prefix web run build
+npm run dev             # → http://localhost:8787，wrangler dev
 ```
 
 `dev:demo` 首次会构建 Web UI，将 4 篇演示笔记（列表 3 篇 + 归档 1 篇）写入 `.braidlog-demo/braidlog.db`，然后以与在线演示相同的 `READ_ONLY_DEMO=true` 模式启动 Node 服务器。`npm run dev:demo -- --reset` 重建数据库，`BRAIDLOG_DEMO_WRITABLE=true` 以可写模式启动（会打印写入令牌），`SKIP_WEB=1` 跳过 Web 构建。
@@ -47,23 +56,44 @@ curl -s -X POST 'https://braidlog-demo.aipodobong.workers.dev/api/v1/ingest' -H 
 
 ## 界面截图
 
-以下每一张都是公开只读演示的真实画面（仅为种子数据 —— 不含任何个人信息）。
+以下都是只有种子数据的真实画面（不含个人信息）。五张是按原尺寸拍摄的公开只读演示；智能体字节统计在演示中对匿名访客不可见，因此是在可写的本地实例上用三个智能体令牌拍摄的。
 
-**笔记列表** —— 工作区统计（笔记 / 智能体 / 标签）、标签筛选，以及 L0 摘要列表（List / Gallery 切换）。
+**笔记列表** —— 侧边栏的工作区统计（笔记 / 人 / 智能体 / 标签）、文件夹树、标签芯片，以及占满剩余宽度的列表：L0 摘要、列表/画廊切换、只在还有下一页时出现的“加载更多”。
 
-![Braidlog 桌面界面：带工作区统计与标签的侧边栏，以及 L0 摘要笔记列表](docs/assets/desktop-list.png)
+![Braidlog 桌面列表（1280x800）：带工作区统计、文件夹树与标签的侧边栏，以及 L0 摘要列表](docs/assets/desktop-feed-1280.png)
 
-**笔记详情 & `HUMAN ⌄` 菜单** —— 从 L0 摘要打开的一篇笔记（带表格的完整正文、复制/编辑工具条，以及右侧自动生成的大纲面板），以及汇集智能体令牌、7 种主题、5 种语言和 Obsidian ZIP 导出 / Markdown 导入的菜单。
+**笔记详情** —— 右侧自动生成大纲，上方笔记工具栏（置顶、复制、HTML、编辑、分享、归档、历史、AI 洞察、删除），中间是正文。
 
-| 笔记详情 —— 正文 + 大纲 | `HUMAN ⌄` 菜单 —— 主题 · 语言 · 导出 |
+![Braidlog 笔记详情（1280x800）：左侧正文，右侧大纲，上方工具栏](docs/assets/desktop-detail-1280.png)
+
+**知识图谱** —— 把整个工作区画成节点与边：双向链接为实线，时间边为虚线，还有边类型筛选、过去连接开关、适应屏幕以及人/智能体图例。这里是演示的 4 篇笔记、3 条边适应屏幕后的样子。
+
+![Braidlog 知识图谱：4 篇笔记作为节点、3 条边，适应屏幕显示](docs/assets/desktop-graph-1280.png)
+
+**智能体字节统计** —— 每个智能体（`owner-node`、`rina2`、`claude-code`、`muse`）的调用次数与发送字节；只有管理员令牌能看到，只读演示不开放。
+
+![Braidlog 智能体字节统计：四个智能体的调用次数与字节数](docs/assets/desktop-stats-1280.png)
+
+**手机 390×844** —— 两列画廊，以及带工具栏的笔记。
+
+| 画廊 — 两列 | 笔记 — 工具栏 + 正文 |
 | --- | --- |
-| <img src="docs/assets/desktop-detail-graph.png" width="390" alt="Braidlog 笔记详情：右侧自动生成的大纲面板与完整正文"> | <img src="docs/assets/menu-open.png" width="390" alt="HUMAN 下拉菜单：智能体令牌、主题、语言、导出与导入"> |
+| <img src="docs/assets/mobile-gallery-390.png" width="240" alt="Braidlog 画廊（390x844）：笔记卡片两列排布"> | <img src="docs/assets/mobile-detail-390.png" width="240" alt="Braidlog 笔记页（390x844）：工具栏与正文"> |
 
-**移动端 —— 7 种主题中的 3 种** —— 同一工作区在 390×844 下的显示，可作为离线 PWA 安装：**午夜靛蓝（Midnight Indigo）**的笔记列表、**北欧雪（Nordic Snow）**浅色主题的抽屉菜单，以及**森林鼠尾草（Forest Sage）**主题的笔记详情。
+## 2026-12-10 更新
 
-| 午夜靛蓝 | 北欧雪 | 森林鼠尾草 |
-| --- | --- | --- |
-| <img src="docs/assets/mobile-view.png" width="240" alt="Braidlog 移动端笔记列表（390x844，午夜靛蓝深色主题）"> | <img src="docs/assets/mobile-menu-light.png" width="240" alt="Braidlog 移动端抽屉菜单（390x844，北欧雪浅色主题）：工作区统计、标签与 HUMAN 菜单"> | <img src="docs/assets/mobile-detail-sage.png" width="240" alt="Braidlog 移动端笔记详情（390x844，森林鼠尾草主题）"> |
+在桌面和手机上实际点按一遍后做出的修改，以及这轮点按让它可以安全进行的结构拆分。契约测试（169 项）与 `tests/ui/state-transition-audit.mjs` 一起验证。
+
+- **服务器从 5,000 行的单文件变成 28 个模块。** `src/app.ts` 由 4,964 行降到 109 行，处理逻辑一行未改地迁到 `src/app/` 下的 28 个模块 —— `auth`、`constants`、`context`、`errors`、`state`、`types`、`realtime`，`http/` 4 个，`notes/` 3 个，`routes/` 14 个。`web/src/hooks/useWorkspace.ts` 也从 2,807 行降到 2,443 行，`workspace/useToasts`、`useCollabSurfaces`、`useEditorActions`、`list-types` 被拆出。纯移动：类型检查、两次构建与 169/169 测试照常通过，路由、传输格式与行为都没有变化。
+- **翻到第二页不再改写计数器。** 标签、文件夹、智能体、归档、置顶或搜索的第二页曾被追加进侧边栏用来汇总的那个列表，所以在某个标签里点“加载更多”会让智能体数从 1 变成 0。现在工作区列表只由未筛选的列表增长，第二页的筛选条件取自加载列表时的那次查询。
+- **回收站投放区成了按钮。** 点击或按 Enter/Space 就打开回收站，与把卡片拖进去是同一个意图。
+- **统计页拥有自己的高亮。** 统计占据主内容区时，侧边栏其他行不再保持按下；从图谱打开统计，图谱那一行也不会一直亮着。
+- **打不开的文档会说出来。** 损坏或缺失的 `.pdf` 曾被渲染器报成“已完成但没有文档”，失败界面从不出现，读者只看到白纸。现在显示“无法预览此文档。”并提供“重试”“下载”，无法解析的表格也落到同一个提示，而不是空框。
+- **随笔记变高的编辑器。** 行内编辑器按整篇笔记的高度打开（42KB 的笔记约 15,000px，内部无滚动条），输入框空闲 76px、聚焦 160px，并随输入增长到 60vh。
+- **手机上的画廊是两列。** `minmax(270px, 1fr)` 在 390px 下只放得下一列，切换按钮看起来像失效；手机网格现在是 `grid-cols-2`，宽屏画廊仍用 `repeat(auto-fill, minmax(270px, 1fr))`。
+- **洞察不截断句子。** 规则回退摘要保留完整句子至 560 字，把标题列为大纲，并说明是规则生成；Grok 与 Workers AI 使用 `max_tokens 1024`。
+
+`415c01b` 时：契约测试 169/169，状态迁移审计在 1280×800 与 390×844 上每个视口走 132 个转移、零无效点击，CI、CodeQL、Secret scan 全部通过。
 
 ## 2026-12-09 更新
 
@@ -343,14 +373,14 @@ curl -s -X POST "$BASE/api/v1/files" -H "Authorization: Bearer $TOKEN" -F "file=
 ## 本地运行与契约测试
 
 ```bash
-npm install
+npm ci
 npm run dev:demo  # 带演示数据的只读实例 → http://localhost:8787
 
 # 或逐步执行
 npm run typecheck
 npm run build:server
 npm --prefix web install && npm --prefix web run build
-npm test          # 162/162 契约测试（tests/contract.test.ts）
+npm test          # 169/169 契约测试（tests/contract.test.ts）
 npm run bench
 ```
 
@@ -358,11 +388,7 @@ npm run bench
 
 ## 路线图
 
-按时间远近排列，均未完成，也不承诺日期。
-
-- **Turso/libsql 适配器** —— 第三个 `StorageAdapter`，让同一套 API 跑在托管 libsql 上，而不只是 D1 或本地 SQLite 文件。
-- **真正的图谱视图** —— `wikilink` 和时间边已经保存，可通过 `/api/v1/graph/:id` 读取，但 Web UI 仍一次只展示一篇笔记。
-- **Webhook / SSE 通知** —— 让智能体不必一直轮询 `?since_version=` 就能得知“笔记变了”。尚未开始，目前支持的方式是轮询。
+本节原先列出的三项都已随 2.0.0 进入仓库 —— Turso/libsql 适配器（`src/storage/libsql-adapter.ts`）、整个工作区的图谱视图（`web/src/lib/graph-view.tsx`）、SSE 与签名 Webhook（`/api/v1/events/stream`、`/api/v1/webhooks`）。剩余清单在 [ROADMAP.md](ROADMAP.md)，其中没有任何承诺日期的条目。
 
 有其他想法？欢迎提交功能建议 issue。
 
