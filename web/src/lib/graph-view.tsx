@@ -438,7 +438,10 @@ export function GraphView({
     }
     ctx.restore();
     void byId;
-  }, [nodes, visibleEdges, positions, degree, size.width, size.height, view, selected, hover, grouped]);
+    // `theme` is here because the canvas mounts only while the flat picture is chosen: switching
+    // back from a 3D stage remounts it at the browser's default 300×150, and without a dependency
+    // that changed the effect never runs, leaving a blank picture until the next zoom or resize.
+  }, [nodes, visibleEdges, positions, degree, size.width, size.height, view, selected, hover, grouped, theme]);
 
   const toWorld = (clientX: number, clientY: number): Point => {
     const rect = canvasRef.current?.getBoundingClientRect();
